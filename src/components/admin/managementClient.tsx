@@ -2,6 +2,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+
 import {
   Users,
   Award,
@@ -11,9 +13,13 @@ import {
   Search,
   SlidersHorizontal,
   ArrowUpRight,
+  Plus,
+  Trash2,
 } from "lucide-react";
 
-// Firestore data received from the Management server page.
+import AddRecordModal from "@/components/admin/addRecordModal";
+import DeleteRecordModal from "@/components/admin/deleteRecordModal";
+
 export type Dataset = {
   name: string;
   rows: Record<string, unknown>[];
@@ -27,9 +33,14 @@ type SectionId =
   | "levels"
   | "wasteCategories";
 
-type Status = "active" | "inactive" | "unknown";
+type EditableSection = Exclude<SectionId, "users">;
 
-// Management sections.
+type DeleteTarget = {
+  collection: EditableSection;
+  documentId: string;
+  recordName: string;
+};
+
 const sections = [
   {
     id: "users",
@@ -64,7 +75,6 @@ const sections = [
   },
 ] as const;
 
-// Table columns for each section.
 const columnMap: Record<
   SectionId,
   { label: string; key: string }[]
@@ -80,6 +90,7 @@ const columnMap: Record<
     { label: "Name", key: "badgeName" },
     { label: "Target", key: "target" },
     { label: "Status", key: "status" },
+    { label: "Actions", key: "actions" },
   ],
 
   educationModules: [
@@ -87,6 +98,7 @@ const columnMap: Record<
     { label: "Name", key: "videoName" },
     { label: "URL", key: "youtubeUrl" },
     { label: "Status", key: "status" },
+    { label: "Actions", key: "actions" },
   ],
 
   levels: [
@@ -97,16 +109,17 @@ const columnMap: Record<
     { label: "Duration", key: "duration" },
     { label: "Target", key: "target" },
     { label: "Status", key: "status" },
+    { label: "Actions", key: "actions" },
   ],
 
   wasteCategories: [
     { label: "Record", key: "id" },
     { label: "Name", key: "categoryName" },
     { label: "Status", key: "status" },
+    { label: "Actions", key: "actions" },
   ],
 };
 
-// Convert Firestore values to readable text.
 function text(value: unknown): string {
   if (value === undefined || value === null || value === "") {
     return "—";
@@ -123,7 +136,6 @@ function text(value: unknown): string {
   return String(value);
 }
 
-// Read the first available field.
 function field(
   row: Record<string, unknown>,
   ...keys: string[]
@@ -141,8 +153,9 @@ function field(
   return "—";
 }
 
-// Determine the status of a Firestore record.
-function statusOf(row: Record<string, unknown>): Status {
+function statusOf(
+  row: Record<string, unknown>
+): "active" | "inactive" | "unknown" {
   const explicit = String(row.status ?? "")
     .trim()
     .toLowerCase();
@@ -166,7 +179,6 @@ function statusOf(row: Record<string, unknown>): Status {
   return "unknown";
 }
 
-// Display appropriate Firestore fields.
 function cell(
   row: Record<string, unknown>,
   key: string
@@ -221,15 +233,29 @@ function cell(
       );
 
     case "gameType":
-      return field(
-        row,
-        "gameType",
-        "gameName",
-        "game"
-      );
+      return field(row, "gameType", "gameName", "game");
 
     default:
       return field(row, key);
+  }
+}
+
+function getRecordName(
+  row: Record<string, unknown>,
+  section: EditableSection
+): string {
+  switch (section) {
+    case "badges":
+      return cell(row, "badgeName");
+
+    case "educationModules":
+      return cell(row, "videoName");
+
+    case "levels":
+      return cell(row, "levelName");
+
+    case "wasteCategories":
+      return cell(row, "categoryName");
   }
 }
 
@@ -238,10 +264,19 @@ export default function ManagementClient({
 }: {
   datasets: Dataset[];
 }) {
+  const router = useRouter();
+
   const [tab, setTab] = useState<SectionId>("users");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [game, setGame] = useState("all");
+
+  const [showAddModal, setShowAddModal] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] =
+    useState<DeleteTarget | null>(null);
+
+  const [successMessage, setSuccessMessage] = useState("");
 
   const section = sections.find(
     (item) => item.id === tab
@@ -254,23 +289,19 @@ export default function ManagementClient({
   const rows = dataset?.rows ?? [];
   const columns = columnMap[tab];
 
-  // Filter Firestore records.
   const filtered = useMemo(() => {
     return rows.filter((row) => {
-      // Search.
       const matchesSearch = Object.values(row)
         .map(text)
         .join(" ")
         .toLowerCase()
         .includes(search.trim().toLowerCase());
 
-      // Users do not have a status filter.
       const matchesStatus =
         tab === "users" ||
         status === "all" ||
         statusOf(row) === status;
 
-      // Game level filtering.
       const matchesGame =
         tab !== "levels" ||
         game === "all" ||
@@ -286,12 +317,63 @@ export default function ManagementClient({
     });
   }, [rows, search, status, game, tab]);
 
-  // Switch between management sections.
   function switchTab(next: SectionId) {
     setTab(next);
     setSearch("");
     setStatus("all");
     setGame("all");
+    setSuccessMessage("");
+    setShowAddModal(false);
+    setDeleteTarget(null);
+  }
+
+  function handleCreated() {
+    setShowAddModal(false);
+    setSearch("");
+    setStatus("all");
+    setGame("all");
+
+    setSuccessMessage(
+      "New record created successfully."
+    );
+
+    router.refresh();
+  }
+
+  function openDeleteModal(
+    row: Record<string, unknown>,
+    section: EditableSection
+  ) {
+    const documentId = row.id;
+
+    if (
+      typeof documentId !== "string" ||
+      !documentId.trim()
+    ) {
+      alert("Cannot delete this record: missing document ID.");
+      return;
+    }
+
+    setSuccessMessage("");
+
+    setDeleteTarget({
+      collection: section,
+      documentId,
+      recordName: getRecordName(row, section),
+    });
+  }
+
+  function handleDeleted() {
+    setDeleteTarget(null);
+    setSearch("");
+    setStatus("all");
+    setGame("all");
+
+    setSuccessMessage(
+      "Record deleted successfully."
+    );
+
+    router.refresh();
   }
 
   return (
@@ -301,7 +383,9 @@ export default function ManagementClient({
         YOUR COMMUNITY, WELL MANAGED
       </div>
 
-      <h1 className="th-title">Management.</h1>
+      <h1 className="th-title">
+        Management.
+      </h1>
 
       <p className="th-subtitle">
         One place for your players, learning content,
@@ -335,9 +419,34 @@ export default function ManagementClient({
           <h2>{section.label}</h2>
           <p>{section.subtitle}</p>
         </div>
+
+        {/* Add New - hidden for Users */}
+        {tab !== "users" && (
+          <button
+            type="button"
+            className="th-add-button"
+            onClick={() => {
+              setSuccessMessage("");
+              setShowAddModal(true);
+            }}
+          >
+            <Plus size={17} />
+            Add New
+          </button>
+        )}
       </div>
 
-      {/* Game level tabs */}
+      {/* Success message */}
+      {successMessage && (
+        <div
+          className="th-success-message"
+          role="status"
+        >
+          {successMessage}
+        </div>
+      )}
+
+      {/* Game level filters */}
       {tab === "levels" && (
         <div className="th-level-filters">
           {[
@@ -358,10 +467,10 @@ export default function ManagementClient({
         </div>
       )}
 
-      {/* Firestore records */}
+      {/* Management table */}
       <div className="th-card th-table-card">
-        {/* Search and filters */}
         <div className="th-table-tools">
+          {/* Search */}
           <label className="th-search-wrap">
             <Search size={17} />
 
@@ -376,7 +485,7 @@ export default function ManagementClient({
             />
           </label>
 
-          {/* Status filter is hidden for Users */}
+          {/* Status filter - hidden for Users */}
           {tab !== "users" && (
             <label className="th-select-wrap">
               <SlidersHorizontal size={17} />
@@ -408,7 +517,6 @@ export default function ManagementClient({
           )}
         </div>
 
-        {/* Data table */}
         <div className="th-table-scroll">
           <table className="th-table">
             <thead>
@@ -426,7 +534,25 @@ export default function ManagementClient({
                 <tr key={text(row.id ?? index)}>
                   {columns.map((column) => (
                     <td key={column.key}>
-                      {column.key === "id" ? (
+                      {/* Delete action */}
+                      {column.key === "actions" &&
+                      tab !== "users" ? (
+                        <button
+                          type="button"
+                          className="th-delete-action"
+                          title="Delete record"
+                          aria-label={`Delete ${getRecordName(
+                            row,
+                            tab
+                          )}`}
+                          onClick={() =>
+                            openDeleteModal(row, tab)
+                          }
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      ) : column.key === "id" ? (
+                        /* Record ID */
                         <span className="th-record">
                           <span className="th-record-icon">
                             <ArrowUpRight size={13} />
@@ -437,14 +563,18 @@ export default function ManagementClient({
                           </strong>
                         </span>
                       ) : column.key === "status" ? (
+                        /* Status */
                         <span
-                          className={`th-status ${statusOf(row)}`}
+                          className={`th-status ${statusOf(
+                            row
+                          )}`}
                         >
                           {statusOf(row) === "unknown"
                             ? "Not specified"
                             : statusOf(row)}
                         </span>
                       ) : (
+                        /* Other fields */
                         <span
                           className="th-cell-value"
                           title={cell(row, column.key)}
@@ -490,6 +620,26 @@ export default function ManagementClient({
           </span>
         </div>
       </div>
+
+      {/* Add Record Modal */}
+      {showAddModal && tab !== "users" && (
+        <AddRecordModal
+          section={tab}
+          onClose={() => setShowAddModal(false)}
+          onCreated={handleCreated}
+        />
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <DeleteRecordModal
+          collection={deleteTarget.collection}
+          documentId={deleteTarget.documentId}
+          recordName={deleteTarget.recordName}
+          onClose={() => setDeleteTarget(null)}
+          onDeleted={handleDeleted}
+        />
+      )}
     </>
   );
 }
