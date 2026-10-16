@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Recycle, ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
-
+import { auth } from "@/lib/firebase";
 import { loginAdmin } from "@/services/authService";
 import "@/styles/login.css";
 
@@ -26,9 +26,35 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      await loginAdmin(email, password);
+    await loginAdmin(email, password);
 
-      router.replace("/dashboard");
+    const currentUser = auth.currentUser;
+
+    if (!currentUser) {
+      throw new Error("Unable to retrieve the signed-in user.");
+    }
+
+    const idToken = await currentUser.getIdToken(true);
+
+    const response = await fetch("/api/auth/session", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      credentials: "same-origin",
+      body: JSON.stringify({ idToken }),
+    });
+
+    if (!response.ok) {
+      const result = await response.json();
+
+      throw new Error(
+        result.error || "Unable to create administrator session."
+      );
+    }
+
+    router.replace("/dashboard");
+    router.refresh();
     } catch (error) {
       console.error("Admin login failed:", error);
 
