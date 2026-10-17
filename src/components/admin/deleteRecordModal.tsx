@@ -1,13 +1,7 @@
-
 "use client";
 
 import { useState } from "react";
-import {
-  Trash2,
-  X,
-  AlertTriangle,
-  LoaderCircle,
-} from "lucide-react";
+import { Trash2, LoaderCircle } from "lucide-react";
 
 type Props = {
   collection: string;
@@ -34,35 +28,28 @@ export default function DeleteRecordModal({
     setError("");
 
     try {
-      const response = await fetch(
-        "/api/admin/management",
-        {
-          method: "DELETE",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          credentials: "same-origin",
-          body: JSON.stringify({
-            collection,
-            documentId,
-          }),
-        }
-      );
+      const response = await fetch("/api/admin/management", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          collection,
+          documentId,
+        }),
+      });
 
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          result.error || "Unable to delete record."
-        );
+        throw new Error(result.error || "Unable to delete record.");
       }
 
       onDeleted();
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong."
+        err instanceof Error ? err.message : "Something went wrong."
       );
     } finally {
       setDeleting(false);
@@ -72,50 +59,25 @@ export default function DeleteRecordModal({
   return (
     <div className="th-modal-overlay">
       <div
-        className="th-modal th-delete-modal"
+        className="th-modal th-delete-modal th-delete-simple"
         role="alertdialog"
         aria-modal="true"
-        aria-labelledby="th-delete-title"
-        aria-describedby="th-delete-description"
+        aria-labelledby="delete-record-title"
+        aria-describedby="delete-record-description"
       >
-        <div className="th-modal-header">
-          <div>
-            <div className="th-delete-icon">
-              <AlertTriangle size={23} />
-            </div>
-
-            <h2 id="th-delete-title">
-              Delete Record?
-            </h2>
-
-            <p id="th-delete-description">
-              Are you sure you want to delete
-              <strong> {recordName}</strong>?
-            </p>
+        <div className="th-delete-simple-content">
+          <div className="th-delete-simple-icon">
+            <Trash2 size={34} />
           </div>
 
-          <button
-            type="button"
-            className="th-modal-close"
-            onClick={onClose}
-            disabled={deleting}
-            aria-label="Close"
-          >
-            <X size={19} />
-          </button>
-        </div>
+          <h2 id="delete-record-title">Delete Record?</h2>
 
-        <div className="th-delete-body">
-          <p>
-            This action will permanently remove the
-            selected record from Firebase Firestore.
-            It cannot be undone.
+          <p id="delete-record-description">
+            Are you sure you want to delete{" "}
+            <strong>{recordName}</strong>?
+            <br />
+            This action cannot be undone.
           </p>
-
-          <div className="th-delete-record-info">
-            <span>Document ID</span>
-            <strong>{documentId}</strong>
-          </div>
 
           {error && (
             <div className="th-form-error" role="alert">
@@ -141,15 +103,11 @@ export default function DeleteRecordModal({
             disabled={deleting}
           >
             {deleting ? (
-              <LoaderCircle
-                size={17}
-                className="th-spin"
-              />
+              <LoaderCircle size={17} className="th-spin" />
             ) : (
               <Trash2 size={17} />
             )}
-
-            {deleting ? "Deleting..." : "Delete Record"}
+            {deleting ? "Deleting..." : "Delete"}
           </button>
         </div>
       </div>

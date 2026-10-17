@@ -1,8 +1,8 @@
-
 import { NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+
 import { adminDb } from "@/lib/firebaseAdmin";
 import { getCurrentAdmin } from "@/lib/requireAdmin";
-
 
 type Collection =
   | "badges"
@@ -12,7 +12,7 @@ type Collection =
 
 const collectionMap: Record<Collection, string> = {
   badges: "badges",
-  educationModules: "educationModules",
+  educationModules: "educationmodules",
   levels: "levels",
   wasteCategories: "wasteCategories",
 };
@@ -20,8 +20,7 @@ const collectionMap: Record<Collection, string> = {
 const allowedFields: Record<Collection, string[]> = {
   badges: [
     "badgeName",
-    "target",
-    "description",
+    "requiredScore",
     "status",
   ],
   educationModules: [
@@ -35,7 +34,7 @@ const allowedFields: Record<Collection, string[]> = {
     "gameType",
     "levelNumber",
     "duration",
-    "target",
+    "requiredScore",
     "status",
   ],
   wasteCategories: [
@@ -49,7 +48,7 @@ const allowedFields: Record<Collection, string[]> = {
 };
 
 const requiredFields: Record<Collection, string[]> = {
-  badges: ["badgeName"],
+  badges: ["badgeName", "requiredScore"],
   educationModules: [
     "videoName",
     "youtubeUrl",
@@ -64,10 +63,12 @@ const requiredFields: Record<Collection, string[]> = {
 };
 
 const numericFields = new Set([
-  "target",
+  "requiredScore",
   "levelNumber",
   "duration",
 ]);
+
+const MAX_IMAGE_BYTES = 700 * 1024;
 
 function isCollection(value: unknown): value is Collection {
   return (
@@ -76,20 +77,29 @@ function isCollection(value: unknown): value is Collection {
   );
 }
 
-export async function POST(request: Request) {
-  try {
-    const admin = await getCurrentAdmin();
+function validDocumentId(id: string): boolean {
+  return /^[a-zA-Z0-9_-]{1,120}$/.test(id);
+}
 
-    if (!admin) {
-      return NextResponse.json(
-        { error: "Unauthorized administrator." },
-        { status: 401 }
-      );
-    }
+function errorResponse(message: string, status = 400) {
+  return NextResponse.json({ error: message }, { status });
+}
 
-   const body: unknown = await request.json();
+type RequestBody = {
+  collection: Collection;
+  documentId?: string;
+  data: Record<string, unknown>;
+  imageBase64?: unknown;
+  imageContentType?: unknown;
+};
 
-    if (!body ||
+async function readRequest(
+  request: Request
+): Promise<RequestBody> {
+  const body: unknown = await request.json();
+
+  if (
+    !body ||
     typeof body !== "object" ||
     Array.isArray(body) ||
     !("collection" in body) ||
@@ -98,142 +108,261 @@ export async function POST(request: Request) {
     !body.data ||
     typeof body.data !== "object" ||
     Array.isArray(body.data)
+  ) {
+    throw new Error("Invalid request data.");
+  }
+
+  return body as RequestBody;
+}
+
+function validateData(
+  collection: Collection,
+  input: Record<string, unknown>
+): Record<string, string | number | boolean> {
+  const data: Record<string, string | number | boolean> = {};
+
+  for (const key of Object.keys(input)) {
+    if (!allowedFields[collection].includes(key)) {
+      throw new Error(`Field ${key} is not allowed.`);
+    }
+  }
+
+  for (const key of allowedFields[collection]) {
+    const value = input[key];
+
+    if (value === undefined || value === null) {
+      continue;
+    }
+
+    if (key === "isRecyclable") {
+      if (typeof value !== "boolean") {
+        throw new Error("Invalid recyclable value.");
+      }
+
+      data[key] = value;
+      continue;
+    }
+
+    if (numericFields.has(key)) {
+      if (
+        typeof value !== "number" ||
+        !Number.isFinite(value) ||
+        !Number.isInteger(value) ||
+        value < 0
+      ) {
+        throw new Error(`Invalid value for ${key}.`);
+      }
+
+      data[key] = value;
+      continue;
+    }
+
+    if (typeof value !== "string") {
+      throw new Error(`Invalid value for ${key}.`);
+    }
+
+    const trimmed = value.trim();
+
+    if (trimmed.length > 2000) {
+      throw new Error(`${key} is too long.`);
+    }
+
+    data[key] =
+      key === "categoryName"
+        ? trimmed.toLowerCase()
+        : trimmed;
+  }
+
+  return data;
+}
+
+function validateRequired(
+  collection: Collection,
+  data: Record<string, unknown>
+) {
+  for (const key of requiredFields[collection]) {
+    if (
+      data[key] === undefined ||
+      data[key] === null ||
+      data[key] === ""
     ) {
-    return NextResponse.json(
-        { error: "Invalid request data." },
-        { status: 400 }
-    );
+      throw new Error(`${key} is required.`);
     }
+  }
+}
 
-    const collection: Collection = body.collection;
-    const input = body.data as Record<string, unknown>;
-    const data: Record<string, string | number | boolean> = {};
+function validateSpecialFields(
+  collection: Collection,
+  data: Record<string, unknown>
+) {
+  if (
+    data.status !== undefined &&
+    data.status !== "active" &&
+    data.status !== "inactive"
+  ) {
+    throw new Error("Invalid status.");
+  }
 
-    for (const key of allowedFields[collection]) {
-      const value = input[key];
+  if (
+    collection === "educationModules" &&
+    typeof data.youtubeUrl === "string"
+  ) {
+    let url: URL;
 
-      if (value === undefined || value === null || value === "") {
-        continue;
-      }
-
-      if (key === "isRecyclable") {
-        if (typeof value !== "boolean") {
-          return NextResponse.json(
-            { error: "Invalid recyclable value." },
-            { status: 400 }
-          );
-        }
-
-        data[key] = value;
-        continue;
-      }
-
-      if (numericFields.has(key)) {
-        if (
-          typeof value !== "number" ||
-          !Number.isFinite(value) ||
-          value < 0 ||
-          !Number.isInteger(value)
-        ) {
-          return NextResponse.json(
-            { error: `Invalid value for ${key}.` },
-            { status: 400 }
-          );
-        }
-
-        data[key] = value;
-        continue;
-      }
-
-      if (typeof value !== "string") {
-        return NextResponse.json(
-          { error: `Invalid value for ${key}.` },
-          { status: 400 }
-        );
-      }
-
-      const trimmed = value.trim();
-
-      if (trimmed.length > 2000) {
-        return NextResponse.json(
-          { error: `${key} is too long.` },
-          { status: 400 }
-        );
-      }
-
-      data[key] = trimmed;
-    }
-
-    for (const key of requiredFields[collection]) {
-      if (data[key] === undefined || data[key] === "") {
-        return NextResponse.json(
-          { error: `${key} is required.` },
-          { status: 400 }
-        );
-      }
+    try {
+      url = new URL(data.youtubeUrl);
+    } catch {
+      throw new Error("Enter a valid YouTube URL.");
     }
 
     if (
-      data.status !== undefined &&
-      data.status !== "active" &&
-      data.status !== "inactive"
+      url.protocol !== "https:" ||
+      ![
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "youtu.be",
+      ].includes(url.hostname)
     ) {
-      return NextResponse.json(
-        { error: "Invalid status." },
-        { status: 400 }
-      );
+      throw new Error("Enter a valid HTTPS YouTube URL.");
+    }
+  }
+}
+
+function decodeBadgeImage(
+  imageBase64: unknown,
+  contentType: unknown
+): {
+  imageData: Buffer;
+  contentType: string;
+  updatedAt: ReturnType<typeof FieldValue.serverTimestamp>;
+} {
+  if (
+    typeof imageBase64 !== "string" ||
+    typeof contentType !== "string" ||
+    !["image/png", "image/jpeg"].includes(contentType)
+  ) {
+    throw new Error("Invalid badge image.");
+  }
+
+  if (
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
+      imageBase64
+    )
+  ) {
+    throw new Error("Invalid Base64 image data.");
+  }
+
+  // Check encoded size before decoding.
+  if (imageBase64.length > 1024 * 1024) {
+    throw new Error("Badge image is too large.");
+  }
+
+  const imageBytes = Buffer.from(imageBase64, "base64");
+
+  if (
+    imageBytes.length === 0 ||
+    imageBytes.length > MAX_IMAGE_BYTES
+  ) {
+    throw new Error("Badge image must be 700 KB or smaller.");
+  }
+
+  const isPng = imageBytes.subarray(0, 8).equals(
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+  );
+
+  const isJpeg =
+    imageBytes.length >= 3 &&
+    imageBytes[0] === 0xff &&
+    imageBytes[1] === 0xd8 &&
+    imageBytes[2] === 0xff;
+
+  if (
+    (contentType === "image/png" && !isPng) ||
+    (contentType === "image/jpeg" && !isJpeg)
+  ) {
+    throw new Error("Image content does not match its format.");
+  }
+
+  return {
+    imageData: imageBytes,
+    contentType,
+    updatedAt: FieldValue.serverTimestamp(),
+  };
+}
+
+function getErrorStatus(error: unknown): number {
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error
+  ) {
+    const code = String(error.code);
+
+    if (code === "6" || code === "already-exists") {
+      return 409;
+    }
+  }
+
+  if (error instanceof SyntaxError) return 400;
+
+  if (
+    error instanceof Error &&
+    /invalid|required|allowed|too large|700 KB|URL|format/i.test(
+      error.message
+    )
+  ) {
+    return 400;
+  }
+
+  return 500;
+}
+
+function handleError(error: unknown) {
+  console.error("Management API error:", error);
+
+  const status = getErrorStatus(error);
+
+  return errorResponse(
+    status === 409
+      ? "This document ID already exists."
+      : status === 400 && error instanceof Error
+        ? error.message
+        : "Unable to process management request.",
+    status
+  );
+}
+
+export async function POST(request: Request) {
+  try {
+    const admin = await getCurrentAdmin();
+
+    if (!admin) {
+      return errorResponse("Unauthorized administrator.", 401);
     }
 
-    if (
-      collection === "educationModules" &&
-      typeof data.youtubeUrl === "string"
-    ) {
-      try {
-        const url = new URL(data.youtubeUrl);
+    const body = await readRequest(request);
+    const collection = body.collection;
+    const data = validateData(collection, body.data);
 
-        if (
-          url.protocol !== "https:" ||
-          ![
-            "youtube.com",
-            "www.youtube.com",
-            "m.youtube.com",
-            "youtu.be",
-          ].includes(url.hostname)
-        ) {
-          throw new Error("Invalid YouTube URL");
-        }
-      } catch {
-        return NextResponse.json(
-          { error: "Enter a valid HTTPS YouTube URL." },
-          { status: 400 }
-        );
-      }
-    }
+    validateRequired(collection, data);
+    validateSpecialFields(collection, data);
 
-    const rawDocumentId = (body as { documentId?: unknown }).documentId;
     const documentId =
-      typeof rawDocumentId === "string"
-        ? rawDocumentId.trim()
+      typeof body.documentId === "string"
+        ? body.documentId.trim()
         : "";
 
-    if (
-      documentId &&
-      !/^[a-zA-Z0-9_-]{1,120}$/.test(documentId)
-    ) {
-      return NextResponse.json(
-        { error: "Invalid document ID." },
-        { status: 400 }
-      );
+    if (documentId && !validDocumentId(documentId)) {
+      return errorResponse("Invalid document ID.");
     }
 
-    // Existing Unity category mappings use stable IDs.
     if (
       collection === "wasteCategories" &&
       !documentId
     ) {
-      return NextResponse.json(
-        { error: "A waste category document ID is required." },
-        { status: 400 }
+      return errorResponse(
+        "A waste category document ID is required."
       );
     }
 
@@ -245,9 +374,29 @@ export async function POST(request: Request) {
       ? collectionRef.doc(documentId)
       : collectionRef.doc();
 
-    // create() fails if the document already exists.
-    // It will never silently overwrite an existing document.
-    await docRef.create(data);
+    if (collection === "badges") {
+      const image = decodeBadgeImage(
+        body.imageBase64,
+        body.imageContentType
+      );
+
+      const imageRef = adminDb
+        .collection("badgeImages")
+        .doc(docRef.id);
+
+      const batch = adminDb.batch();
+
+      batch.create(docRef, {
+        ...data,
+        badgeImagePath: docRef.id,
+      });
+
+      batch.create(imageRef, image);
+
+      await batch.commit();
+    } else {
+      await docRef.create(data);
+    }
 
     return NextResponse.json(
       {
@@ -257,41 +406,113 @@ export async function POST(request: Request) {
       },
       { status: 201 }
     );
-  } catch (error: unknown) {
-    console.error("Create management record error:", error);
-
-    const code =
-      error &&
-      typeof error === "object" &&
-      "code" in error
-        ? String(error.code)
-        : "";
-
-    if (code === "6" || code === "already-exists") {
-      return NextResponse.json(
-        { error: "This document ID already exists." },
-        { status: 409 }
-      );
-    }
-
-    return NextResponse.json(
-      { error: "Unable to create record." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return handleError(error);
   }
 }
 
+export async function PATCH(request: Request) {
+  try {
+    const admin = await getCurrentAdmin();
 
+    if (!admin) {
+      return errorResponse("Unauthorized administrator.", 401);
+    }
+
+    const body = await readRequest(request);
+    const collection = body.collection;
+
+    const documentId =
+      typeof body.documentId === "string"
+        ? body.documentId.trim()
+        : "";
+
+    if (!validDocumentId(documentId)) {
+      return errorResponse("Invalid document ID.");
+    }
+
+    const docRef = adminDb
+      .collection(collectionMap[collection])
+      .doc(documentId);
+
+    const data = validateData(collection, body.data);
+
+    if (Object.keys(data).length === 0) {
+      return errorResponse("No fields to update.");
+    }
+
+    validateSpecialFields(collection, data);
+
+    const imageProvided =
+      body.imageBase64 !== undefined ||
+      body.imageContentType !== undefined;
+
+    if (imageProvided && collection !== "badges") {
+      return errorResponse(
+        "Image uploads are only supported for badges."
+      );
+    }
+
+    const image =
+      imageProvided
+        ? decodeBadgeImage(
+            body.imageBase64,
+            body.imageContentType
+          )
+        : null;
+
+    await adminDb.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(docRef);
+
+      if (!snapshot.exists) {
+        throw new Error("Record not found.");
+      }
+
+      const existing = snapshot.data() ?? {};
+
+      validateRequired(collection, {
+        ...existing,
+        ...data,
+      });
+
+      if (collection === "badges" && image) {
+        const imageRef = adminDb
+          .collection("badgeImages")
+          .doc(documentId);
+
+        transaction.set(imageRef, image);
+      }
+
+      transaction.update(docRef, {
+        ...data,
+        ...(collection === "badges"
+          ? { badgeImagePath: documentId }
+          : {}),
+      });
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "Record updated successfully.",
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "Record not found."
+    ) {
+      return errorResponse(error.message, 404);
+    }
+
+    return handleError(error);
+  }
+}
 
 export async function DELETE(request: Request) {
   try {
     const admin = await getCurrentAdmin();
 
     if (!admin) {
-      return NextResponse.json(
-        { error: "Unauthorized administrator." },
-        { status: 401 }
-      );
+      return errorResponse("Unauthorized administrator.", 401);
     }
 
     const body: unknown = await request.json();
@@ -305,25 +526,14 @@ export async function DELETE(request: Request) {
       !("documentId" in body) ||
       typeof body.documentId !== "string"
     ) {
-      return NextResponse.json(
-        { error: "Invalid delete request." },
-        { status: 400 }
-      );
+      return errorResponse("Invalid delete request.");
     }
 
-    const collection: Collection = body.collection;
+    const collection = body.collection;
     const documentId = body.documentId.trim();
 
-    if (
-      !documentId ||
-      documentId.includes("/") ||
-      documentId === "." ||
-      documentId === ".."
-    ) {
-      return NextResponse.json(
-        { error: "Invalid document ID." },
-        { status: 400 }
-      );
+    if (!validDocumentId(documentId)) {
+      return errorResponse("Invalid document ID.");
     }
 
     const docRef = adminDb
@@ -333,24 +543,29 @@ export async function DELETE(request: Request) {
     const snapshot = await docRef.get();
 
     if (!snapshot.exists) {
-      return NextResponse.json(
-        { error: "Record not found." },
-        { status: 404 }
-      );
+      return errorResponse("Record not found.", 404);
     }
 
-    await docRef.delete();
+    if (collection === "badges") {
+      const imageRef = adminDb
+        .collection("badgeImages")
+        .doc(documentId);
+
+      const batch = adminDb.batch();
+
+      batch.delete(docRef);
+      batch.delete(imageRef);
+
+      await batch.commit();
+    } else {
+      await docRef.delete();
+    }
 
     return NextResponse.json({
       success: true,
       message: "Record deleted successfully.",
     });
   } catch (error) {
-    console.error("Delete management record error:", error);
-
-    return NextResponse.json(
-      { error: "Unable to delete record." },
-      { status: 500 }
-    );
+    return handleError(error);
   }
 }

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useMemo, useState } from "react";
@@ -17,8 +16,12 @@ import {
   Trash2,
 } from "lucide-react";
 
-import AddRecordModal from "@/components/admin/addRecordModal";
-import DeleteRecordModal from "@/components/admin/deleteRecordModal";
+import AddRecordModal from "./addRecordModal";
+import EditRecordModal from "./editRecordModal";
+import ViewRecordModal from "./viewRecordModal";
+import DeleteRecordModal from "./deleteRecordModal";
+
+import { type EditableSection } from "./recordFields";
 
 export type Dataset = {
   name: string;
@@ -26,14 +29,12 @@ export type Dataset = {
   error?: boolean;
 };
 
-type SectionId =
-  | "users"
-  | "badges"
-  | "educationModules"
-  | "levels"
-  | "wasteCategories";
+type SectionId = EditableSection | "users";
 
-type EditableSection = Exclude<SectionId, "users">;
+type RecordTarget = {
+  section: SectionId;
+  record: Record<string, unknown>;
+};
 
 type DeleteTarget = {
   collection: EditableSection;
@@ -57,20 +58,19 @@ const sections = [
   {
     id: "educationModules",
     label: "Education content",
-    subtitle: "Manage the YouTube videos that help your players learn.",
+    subtitle: "Manage learning videos for your players.",
     icon: Clapperboard,
   },
   {
     id: "levels",
     label: "Game levels",
-    subtitle:
-      "Build learning challenges for Waste Sorting, Clean Up, and Waste Match.",
+    subtitle: "Manage Waste Sorting, Clean Up and Waste Match.",
     icon: Gamepad2,
   },
   {
     id: "wasteCategories",
     label: "Waste categories",
-    subtitle: "Keep your waste classification clear and consistent.",
+    subtitle: "Manage recycling information and educational tips.",
     icon: Recycle,
   },
 ] as const;
@@ -84,15 +84,13 @@ const columnMap: Record<
     { label: "Name", key: "username" },
     { label: "Email", key: "email" },
   ],
-
   badges: [
     { label: "Record", key: "id" },
     { label: "Name", key: "badgeName" },
-    { label: "Target", key: "target" },
+    { label: "Required Score", key: "requiredScore" },
     { label: "Status", key: "status" },
     { label: "Actions", key: "actions" },
   ],
-
   educationModules: [
     { label: "Record", key: "id" },
     { label: "Name", key: "videoName" },
@@ -100,18 +98,16 @@ const columnMap: Record<
     { label: "Status", key: "status" },
     { label: "Actions", key: "actions" },
   ],
-
   levels: [
     { label: "Record", key: "id" },
     { label: "Name", key: "levelName" },
     { label: "Game", key: "gameType" },
     { label: "Level", key: "levelNumber" },
     { label: "Duration", key: "duration" },
-    { label: "Target", key: "target" },
+    { label: "Required Score", key: "requiredScore" },
     { label: "Status", key: "status" },
     { label: "Actions", key: "actions" },
   ],
-
   wasteCategories: [
     { label: "Record", key: "id" },
     { label: "Name", key: "categoryName" },
@@ -156,9 +152,7 @@ function field(
 function statusOf(
   row: Record<string, unknown>
 ): "active" | "inactive" | "unknown" {
-  const explicit = String(row.status ?? "")
-    .trim()
-    .toLowerCase();
+  const explicit = String(row.status ?? "").toLowerCase();
 
   if (explicit === "active" || explicit === "published") {
     return "active";
@@ -172,10 +166,6 @@ function statusOf(
     return row.isActive ? "active" : "inactive";
   }
 
-  if (typeof row.isPublished === "boolean") {
-    return row.isPublished ? "active" : "inactive";
-  }
-
   return "unknown";
 }
 
@@ -184,9 +174,6 @@ function cell(
   key: string
 ): string {
   switch (key) {
-    case "id":
-      return text(row.id);
-
     case "username":
       return field(
         row,
@@ -199,61 +186,42 @@ function cell(
     case "badgeName":
       return field(row, "badgeName", "name", "title");
 
-    case "target":
+    case "requiredScore":
       return field(
         row,
-        "target",
-        "targetScore",
         "requiredScore",
-        "targetCount"
+        "target",
+        "targetScore"
       );
 
     case "levelName":
-      return field(
-        row,
-        "levelName",
-        "name",
-        "difficultyName"
-      );
-
-    case "levelNumber":
-      return field(
-        row,
-        "levelNumber",
-        "difficulty",
-        "level"
-      );
-
-    case "duration":
-      return field(
-        row,
-        "duration",
-        "durationSeconds",
-        "timeLimit"
-      );
+      return field(row, "levelName", "name");
 
     case "gameType":
-      return field(row, "gameType", "gameName", "game");
+      return field(row, "gameType", "gameName");
+
+    case "levelNumber":
+      return field(row, "levelNumber", "difficulty");
+
+    case "duration":
+      return field(row, "duration", "durationSeconds");
 
     default:
       return field(row, key);
   }
 }
 
-function getRecordName(
-  row: Record<string, unknown>,
-  section: EditableSection
+function recordName(
+  section: EditableSection,
+  row: Record<string, unknown>
 ): string {
   switch (section) {
     case "badges":
       return cell(row, "badgeName");
-
     case "educationModules":
       return cell(row, "videoName");
-
     case "levels":
       return cell(row, "levelName");
-
     case "wasteCategories":
       return cell(row, "categoryName");
   }
@@ -272,19 +240,19 @@ export default function ManagementClient({
   const [game, setGame] = useState("all");
 
   const [showAddModal, setShowAddModal] = useState(false);
-
+  const [viewTarget, setViewTarget] = useState<RecordTarget | null>(
+    null
+  );
+  const [editTarget, setEditTarget] = useState<RecordTarget | null>(
+    null
+  );
   const [deleteTarget, setDeleteTarget] =
     useState<DeleteTarget | null>(null);
 
   const [successMessage, setSuccessMessage] = useState("");
 
-  const section = sections.find(
-    (item) => item.id === tab
-  )!;
-
-  const dataset = datasets.find(
-    (item) => item.name === tab
-  );
+  const section = sections.find((item) => item.id === tab)!;
+  const dataset = datasets.find((item) => item.name === tab);
 
   const rows = dataset?.rows ?? [];
   const columns = columnMap[tab];
@@ -305,15 +273,9 @@ export default function ManagementClient({
       const matchesGame =
         tab !== "levels" ||
         game === "all" ||
-        cell(row, "gameType")
-          .toLowerCase()
-          .includes(game);
+        cell(row, "gameType").toLowerCase().includes(game);
 
-      return (
-        matchesSearch &&
-        matchesStatus &&
-        matchesGame
-      );
+      return matchesSearch && matchesStatus && matchesGame;
     });
   }, [rows, search, status, game, tab]);
 
@@ -324,75 +286,63 @@ export default function ManagementClient({
     setGame("all");
     setSuccessMessage("");
     setShowAddModal(false);
+    setViewTarget(null);
+    setEditTarget(null);
     setDeleteTarget(null);
   }
 
-  function handleCreated() {
+  function handleChanged(message: string) {
     setShowAddModal(false);
-    setSearch("");
-    setStatus("all");
-    setGame("all");
-
-    setSuccessMessage(
-      "New record created successfully."
-    );
-
+    setViewTarget(null);
+    setEditTarget(null);
+    setDeleteTarget(null);
+    setSuccessMessage(message);
     router.refresh();
   }
 
-  function openDeleteModal(
-    row: Record<string, unknown>,
-    section: EditableSection
-  ) {
-    const documentId = row.id;
-
-    if (
-      typeof documentId !== "string" ||
-      !documentId.trim()
-    ) {
-      alert("Cannot delete this record: missing document ID.");
-      return;
-    }
-
+  function openView(row: Record<string, unknown>) {
     setSuccessMessage("");
+    setViewTarget({ section: tab, record: row });
+  }
 
+  function openEdit(
+    section: EditableSection,
+    row: Record<string, unknown>
+  ) {
+    setViewTarget(null);
+    setEditTarget({ section, record: row });
+  }
+
+  function openDelete(
+    section: EditableSection,
+    row: Record<string, unknown>
+  ) {
+    const id = String(row.id ?? "");
+
+    if (!id) return;
+
+    setViewTarget(null);
+    setEditTarget(null);
     setDeleteTarget({
       collection: section,
-      documentId,
-      recordName: getRecordName(row, section),
+      documentId: id,
+      recordName: recordName(section, row),
     });
-  }
-
-  function handleDeleted() {
-    setDeleteTarget(null);
-    setSearch("");
-    setStatus("all");
-    setGame("all");
-
-    setSuccessMessage(
-      "Record deleted successfully."
-    );
-
-    router.refresh();
   }
 
   return (
     <>
-      {/* Page heading */}
       <div className="th-kicker">
         YOUR COMMUNITY, WELL MANAGED
       </div>
 
-      <h1 className="th-title">
-        Management.
-      </h1>
+      <h1 className="th-title">Management.</h1>
 
       <p className="th-subtitle">
-        One place for your players, learning content,
-        and game experiences.
+        One place for your players, learning content and game
+        experiences.
       </p>
 
-      {/* Management tabs */}
       <div
         className="th-tabs"
         role="tablist"
@@ -413,14 +363,12 @@ export default function ManagementClient({
         ))}
       </div>
 
-      {/* Section heading */}
       <div className="th-section-heading">
         <div>
           <h2>{section.label}</h2>
           <p>{section.subtitle}</p>
         </div>
 
-        {/* Add New - hidden for Users */}
         {tab !== "users" && (
           <button
             type="button"
@@ -436,17 +384,12 @@ export default function ManagementClient({
         )}
       </div>
 
-      {/* Success message */}
       {successMessage && (
-        <div
-          className="th-success-message"
-          role="status"
-        >
+        <div className="th-success-message" role="status">
           {successMessage}
         </div>
       )}
 
-      {/* Game level filters */}
       {tab === "levels" && (
         <div className="th-level-filters">
           {[
@@ -467,51 +410,31 @@ export default function ManagementClient({
         </div>
       )}
 
-      {/* Management table */}
       <div className="th-card th-table-card">
         <div className="th-table-tools">
-          {/* Search */}
           <label className="th-search-wrap">
             <Search size={17} />
-
             <input
               type="text"
               placeholder="Search records..."
               aria-label="Search records"
               value={search}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
+              onChange={(e) => setSearch(e.target.value)}
             />
           </label>
 
-          {/* Status filter - hidden for Users */}
           {tab !== "users" && (
             <label className="th-select-wrap">
               <SlidersHorizontal size={17} />
-
               <select
                 aria-label="Filter by status"
                 value={status}
-                onChange={(event) =>
-                  setStatus(event.target.value)
-                }
+                onChange={(e) => setStatus(e.target.value)}
               >
-                <option value="all">
-                  All statuses
-                </option>
-
-                <option value="active">
-                  Active
-                </option>
-
-                <option value="inactive">
-                  Inactive
-                </option>
-
-                <option value="unknown">
-                  Not specified
-                </option>
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="unknown">Not specified</option>
               </select>
             </label>
           )}
@@ -522,59 +445,61 @@ export default function ManagementClient({
             <thead>
               <tr>
                 {columns.map((column) => (
-                  <th key={column.key}>
-                    {column.label}
-                  </th>
+                  <th key={column.key}>{column.label}</th>
                 ))}
               </tr>
             </thead>
 
             <tbody>
               {filtered.map((row, index) => (
-                <tr key={text(row.id ?? index)}>
+                <tr
+                  key={text(row.id ?? index)}
+                  className="th-clickable-row"
+                  tabIndex={0}
+                  aria-label={`View record ${text(row.id)}`}
+                  onClick={() => openView(row)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === "Enter" ||
+                      event.key === " "
+                    ) {
+                      event.preventDefault();
+                      openView(row);
+                    }
+                  }}
+                >
                   {columns.map((column) => (
                     <td key={column.key}>
-                      {/* Delete action */}
                       {column.key === "actions" &&
                       tab !== "users" ? (
                         <button
                           type="button"
                           className="th-delete-action"
                           title="Delete record"
-                          aria-label={`Delete ${getRecordName(
-                            row,
-                            tab
-                          )}`}
-                          onClick={() =>
-                            openDeleteModal(row, tab)
-                          }
+                          aria-label={`Delete ${recordName(tab, row)}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openDelete(tab, row);
+                          }}
                         >
                           <Trash2 size={15} />
                         </button>
                       ) : column.key === "id" ? (
-                        /* Record ID */
                         <span className="th-record">
                           <span className="th-record-icon">
                             <ArrowUpRight size={13} />
                           </span>
-
-                          <strong>
-                            {cell(row, "id")}
-                          </strong>
+                          <strong>{cell(row, "id")}</strong>
                         </span>
                       ) : column.key === "status" ? (
-                        /* Status */
                         <span
-                          className={`th-status ${statusOf(
-                            row
-                          )}`}
+                          className={`th-status ${statusOf(row)}`}
                         >
                           {statusOf(row) === "unknown"
                             ? "Not specified"
                             : statusOf(row)}
                         </span>
                       ) : (
-                        /* Other fields */
                         <span
                           className="th-cell-value"
                           title={cell(row, column.key)}
@@ -587,7 +512,6 @@ export default function ManagementClient({
                 </tr>
               ))}
 
-              {/* Empty state */}
               {filtered.length === 0 && (
                 <tr>
                   <td
@@ -595,7 +519,7 @@ export default function ManagementClient({
                     className="th-empty"
                   >
                     {dataset?.error
-                      ? "Unable to load records. Check the server logs and collection name."
+                      ? "Unable to load records."
                       : "No matching records found."}
                   </td>
                 </tr>
@@ -604,7 +528,6 @@ export default function ManagementClient({
           </table>
         </div>
 
-        {/* Table footer */}
         <div className="th-table-footer">
           <span>
             {filtered.length} of {rows.length} loaded records
@@ -612,7 +535,6 @@ export default function ManagementClient({
               ? " (first 300 documents)"
               : ""}
           </span>
-
           <span>
             {dataset?.error
               ? "Load failed"
@@ -621,23 +543,60 @@ export default function ManagementClient({
         </div>
       </div>
 
-      {/* Add Record Modal */}
       {showAddModal && tab !== "users" && (
         <AddRecordModal
           section={tab}
           onClose={() => setShowAddModal(false)}
-          onCreated={handleCreated}
+          onCreated={() =>
+            handleChanged("Record created successfully.")
+          }
         />
       )}
 
-      {/* Delete Confirmation Modal */}
+      {viewTarget && (
+        <ViewRecordModal
+          section={viewTarget.section}
+          record={viewTarget.record}
+          onClose={() => setViewTarget(null)}
+          onEdit={() => {
+            if (viewTarget.section !== "users") {
+              openEdit(
+                viewTarget.section,
+                viewTarget.record
+              );
+            }
+          }}
+          onDelete={() => {
+            if (viewTarget.section !== "users") {
+              openDelete(
+                viewTarget.section,
+                viewTarget.record
+              );
+            }
+          }}
+        />
+      )}
+
+      {editTarget && editTarget.section !== "users" && (
+        <EditRecordModal
+          section={editTarget.section}
+          record={editTarget.record}
+          onClose={() => setEditTarget(null)}
+          onSaved={() =>
+            handleChanged("Record updated successfully.")
+          }
+        />
+      )}
+
       {deleteTarget && (
         <DeleteRecordModal
           collection={deleteTarget.collection}
           documentId={deleteTarget.documentId}
           recordName={deleteTarget.recordName}
           onClose={() => setDeleteTarget(null)}
-          onDeleted={handleDeleted}
+          onDeleted={() =>
+            handleChanged("Record deleted successfully.")
+          }
         />
       )}
     </>

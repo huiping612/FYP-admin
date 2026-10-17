@@ -1428,3 +1428,170 @@
   }
 }
 
+/* ==========================================
+   Clickable management table rows
+========================================== */
+
+.th-clickable-row {
+  cursor: pointer;
+  transition: background-color 0.18s ease;
+}
+
+.th-clickable-row:hover {
+  background-color: #f0f8ee;
+}
+
+.th-clickable-row:focus-visible {
+  outline: 2px solid #65a76a;
+  outline-offset: -2px;
+}
+
+.th-clickable-row .th-cell-value {
+  cursor: pointer;
+}
+
+/* ==========================================
+   View Details modal
+========================================== */
+
+.th-detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px 0;
+  border-bottom: 1px solid #e6eee2;
+}
+
+.th-detail-item:last-child {
+  border-bottom: none;
+}
+
+.th-detail-item > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #7c8b79;
+}
+
+.th-detail-item > strong {
+  font-size: 14px;
+  font-weight: 500;
+  color: #30462e;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.th-badge-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 170px;
+  padding: 20px;
+  margin-bottom: 12px;
+  background: #f4f9f1;
+  border: 1px solid #e2eddd;
+  border-radius: 18px;
+}
+
+.th-badge-preview-image {
+  width: 150px;
+  height: 150px;
+  object-fit: contain;
+}
+
+/* ==========================================
+   Modal scrolling
+========================================== */
+
+.th-modal {
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.th-modal-body {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* ==========================================
+   Simplified Delete modal
+========================================== */
+
+.th-delete-simple {
+  width: min(420px, calc(100vw - 32px));
+  text-align: center;
+}
+
+.th-delete-simple-content {
+  padding: 35px 28px 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.th-delete-simple-icon {
+  width: 76px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff0ee;
+  color: #dc5750;
+}
+
+.th-delete-simple-content h2 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 700;
+  color: #354831;
+}
+
+.th-delete-simple-content p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #778371;
+}
+
+.th-delete-simple-content p strong {
+  color: #354831;
+  overflow-wrap: anywhere;
+}
+
+.th-delete-simple .th-modal-footer {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px 28px 28px;
+}
+
+.th-delete-simple .th-btn-cancel,
+.th-delete-simple .th-btn-delete {
+  flex: 1;
+  justify-content: center;
+}
+
+.th-btn-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #dc5750;
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 12px 18px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.th-btn-delete:hover:not(:disabled) {
+  background: #c94741;
+}
+
+.th-btn-delete:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
