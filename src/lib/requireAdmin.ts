@@ -4,14 +4,25 @@ import "server-only";
 import { cookies } from "next/headers";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 
-const COOKIE_NAME = "trash_hunt_admin_session";
+export const ADMIN_COOKIE_NAME = "trash_hunt_admin_session";
 
-export async function getCurrentAdmin() {
+export type AdminRole = "admin" | "super_admin";
+
+export type CurrentAdmin = {
+  uid: string;
+  email: string;
+  adminName: string;
+  role: AdminRole;
+};
+
+export function isAdminRole(value: unknown): value is AdminRole {
+  return value === "admin" || value === "super_admin";
+}
+
+export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
   try {
     const cookieStore = await cookies();
-
-    const sessionCookie =
-      cookieStore.get(COOKIE_NAME)?.value;
+    const sessionCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
 
     if (!sessionCookie) {
       return null;
@@ -27,21 +38,44 @@ export async function getCurrentAdmin() {
       .doc(decoded.uid)
       .get();
 
-    if (
-      !adminSnapshot.exists ||
-      adminSnapshot.data()?.isActive !== true
-    ) {
+    if (!adminSnapshot.exists) {
+      return null;
+    }
+
+    const data = adminSnapshot.data();
+
+    if (!data || data.isActive !== true) {
+      return null;
+    }
+
+    if (!isAdminRole(data.role)) {
+      return null;
+    }
+
+    const authUser = await adminAuth.getUser(decoded.uid);
+
+    if (authUser.disabled || !authUser.emailVerified) {
       return null;
     }
 
     return {
       uid: decoded.uid,
-      email: decoded.email ?? "",
-      adminName:
-        adminSnapshot.data()?.adminName ?? "Administrator",
-      role: adminSnapshot.data()?.role ?? "admin",
+      email: authUser.email ?? "",
+      adminName: data.adminName ?? "Administrator",
+      role: data.role,
     };
-  } catch {
+  } catch (error) {
+    console.error("Admin authorization failed:", error);
     return null;
   }
+}
+
+export async function getCurrentSuperAdmin() {
+  const admin = await getCurrentAdmin();
+
+  if (!admin || admin.role !== "super_admin") {
+    return null;
+  }
+
+  return admin;
 }

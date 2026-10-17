@@ -7,6 +7,8 @@ import { Recycle, ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { loginAdmin } from "@/services/authService";
 import "@/styles/login.css";
+import Link from "next/link";
+import { sendEmailVerification } from "firebase/auth";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -67,6 +69,31 @@ export default function LoginPage() {
       setLoading(false);
     }
   };
+
+
+  const handleSendVerification = async () => {
+    try {
+      const user = auth.currentUser;
+
+      if (!user) {
+        setError("Please sign in first.");
+        return;
+      }
+
+      await sendEmailVerification(user);
+
+      setError(
+        "Verification email sent! Please check your inbox."
+      );
+    } catch (error) {
+      console.error("Email verification failed:", error);
+
+      setError(
+        "Unable to send verification email. Please try again."
+      );
+    }
+  };
+
 
   return (
     <main className="login-container">
@@ -200,6 +227,13 @@ export default function LoginPage() {
                   )}
                 </button>
 
+              </div>
+
+              {/* Forgot Password */}
+              <div className="login-forgot-password">
+                <Link href="/forgot-password">
+                  Forgot password?
+                </Link>
               </div>
             </div>
 

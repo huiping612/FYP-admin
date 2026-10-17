@@ -345,3 +345,23 @@
     max-width: 100%;
   }
 }
+
+
+/* Forgot Password Link */
+.login-forgot-password {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+  margin-bottom: 12px;
+}
+
+.login-forgot-password a {
+  color: #4f8b64;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.login-forgot-password a:hover {
+  text-decoration: underline;
+}

@@ -1,6 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
+import { isAdminRole } from "@/lib/requireAdmin";
 
 
 const SESSION_DURATION = 5 * 24 * 60 * 60 * 1000;
@@ -63,6 +64,55 @@ export async function POST(request: NextRequest) {
     ) {
       return NextResponse.json(
         { error: "Administrator access denied." },
+        { status: 403 }
+      );
+    }
+
+    const adminData = adminSnapshot.data();
+
+    if (
+      !adminSnapshot.exists ||
+      adminData?.isActive !== true ||
+      !isAdminRole(adminData.role)
+    ) {
+      return NextResponse.json(
+        { error: "Administrator access denied." },
+        { status: 403 }
+      );
+    }
+
+    const authUser = await adminAuth.getUser(decodedToken.uid);
+
+    console.log("========== ADMIN LOGIN DEBUG ==========");
+
+    console.log("Firebase Project:", adminAuth.app.options.projectId);
+
+    console.log("Authenticated UID:", decodedToken.uid);
+
+    console.log("Authenticated Email:", decodedToken.email);
+
+    console.log("Firebase User Email:", authUser.email);
+
+    console.log("Email Verified:", authUser.emailVerified);
+
+    console.log("Account Disabled:", authUser.disabled);
+
+    console.log("Admin Role:", adminData?.role);
+
+    console.log("Admin Active:", adminData?.isActive);
+
+    console.log("=======================================");
+
+    if (authUser.disabled) {
+      return NextResponse.json(
+        { error: "This administrator account has been disabled." },
+        { status: 403 }
+      );
+    }
+
+    if (!authUser.emailVerified) {
+      return NextResponse.json(
+        { error: "Please verify your email before signing in." },
         { status: 403 }
       );
     }
