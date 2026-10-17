@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { adminDb } from "@/lib/firebaseAdmin";
 import { getCurrentAdmin } from "@/lib/requireAdmin";
+import { COLLECTIONS } from "@/config/collections";
 
 export async function GET(request: NextRequest) {
   try {
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
     }
 
     const snapshot = await adminDb
-      .collection("badgeImages")
+      .collection(COLLECTIONS.BADGE_IMAGES)
       .doc(badgeId)
       .get();
 

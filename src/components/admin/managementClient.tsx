@@ -16,12 +16,27 @@ import {
   Trash2,
 } from "lucide-react";
 
+import type {
+  EditableSection,
+  ManagementSection,
+} from "@/config/collections";
+
+import {
+  SECTION_INFO,
+  COLUMN_MAP,
+} from "@/config/managementConfig";
+
+import {
+  displayValue,
+  getCellValue,
+  getRecordName,
+  getStatus,
+} from "@/utils/recordUtils";
+
 import AddRecordModal from "./addRecordModal";
 import EditRecordModal from "./editRecordModal";
 import ViewRecordModal from "./viewRecordModal";
 import DeleteRecordModal from "./deleteRecordModal";
-
-import { type EditableSection } from "./recordFields";
 
 export type Dataset = {
   name: string;
@@ -29,10 +44,8 @@ export type Dataset = {
   error?: boolean;
 };
 
-type SectionId = EditableSection | "users";
-
 type RecordTarget = {
-  section: SectionId;
+  section: ManagementSection;
   record: Record<string, unknown>;
 };
 
@@ -43,189 +56,13 @@ type DeleteTarget = {
 };
 
 const sections = [
-  {
-    id: "users",
-    label: "Users",
-    subtitle: "Your player community, all in one place.",
-    icon: Users,
-  },
-  {
-    id: "badges",
-    label: "Badges",
-    subtitle: "Create meaningful milestones for every player.",
-    icon: Award,
-  },
-  {
-    id: "educationModules",
-    label: "Education content",
-    subtitle: "Manage learning videos for your players.",
-    icon: Clapperboard,
-  },
-  {
-    id: "levels",
-    label: "Game levels",
-    subtitle: "Manage Waste Sorting, Clean Up and Waste Match.",
-    icon: Gamepad2,
-  },
-  {
-    id: "wasteCategories",
-    label: "Waste categories",
-    subtitle: "Manage recycling information and educational tips.",
-    icon: Recycle,
-  },
+  { id: "users", icon: Users },
+  { id: "badges", icon: Award },
+  { id: "educationModules", icon: Clapperboard },
+  { id: "levels", icon: Gamepad2 },
+  { id: "wasteCategories", icon: Recycle },
 ] as const;
 
-const columnMap: Record<
-  SectionId,
-  { label: string; key: string }[]
-> = {
-  users: [
-    { label: "Record", key: "id" },
-    { label: "Name", key: "username" },
-    { label: "Email", key: "email" },
-  ],
-  badges: [
-    { label: "Record", key: "id" },
-    { label: "Name", key: "badgeName" },
-    { label: "Required Score", key: "requiredScore" },
-    { label: "Status", key: "status" },
-    { label: "Actions", key: "actions" },
-  ],
-  educationModules: [
-    { label: "Record", key: "id" },
-    { label: "Name", key: "videoName" },
-    { label: "URL", key: "youtubeUrl" },
-    { label: "Status", key: "status" },
-    { label: "Actions", key: "actions" },
-  ],
-  levels: [
-    { label: "Record", key: "id" },
-    { label: "Name", key: "levelName" },
-    { label: "Game", key: "gameType" },
-    { label: "Level", key: "levelNumber" },
-    { label: "Duration", key: "duration" },
-    { label: "Required Score", key: "requiredScore" },
-    { label: "Status", key: "status" },
-    { label: "Actions", key: "actions" },
-  ],
-  wasteCategories: [
-    { label: "Record", key: "id" },
-    { label: "Name", key: "categoryName" },
-    { label: "Status", key: "status" },
-    { label: "Actions", key: "actions" },
-  ],
-};
-
-function text(value: unknown): string {
-  if (value === undefined || value === null || value === "") {
-    return "—";
-  }
-
-  if (typeof value === "boolean") {
-    return value ? "Yes" : "No";
-  }
-
-  if (typeof value === "object") {
-    return JSON.stringify(value);
-  }
-
-  return String(value);
-}
-
-function field(
-  row: Record<string, unknown>,
-  ...keys: string[]
-): string {
-  for (const key of keys) {
-    if (
-      row[key] !== undefined &&
-      row[key] !== null &&
-      row[key] !== ""
-    ) {
-      return text(row[key]);
-    }
-  }
-
-  return "—";
-}
-
-function statusOf(
-  row: Record<string, unknown>
-): "active" | "inactive" | "unknown" {
-  const explicit = String(row.status ?? "").toLowerCase();
-
-  if (explicit === "active" || explicit === "published") {
-    return "active";
-  }
-
-  if (explicit === "inactive" || explicit === "draft") {
-    return "inactive";
-  }
-
-  if (typeof row.isActive === "boolean") {
-    return row.isActive ? "active" : "inactive";
-  }
-
-  return "unknown";
-}
-
-function cell(
-  row: Record<string, unknown>,
-  key: string
-): string {
-  switch (key) {
-    case "username":
-      return field(
-        row,
-        "username",
-        "userName",
-        "displayName",
-        "name"
-      );
-
-    case "badgeName":
-      return field(row, "badgeName", "name", "title");
-
-    case "requiredScore":
-      return field(
-        row,
-        "requiredScore",
-        "target",
-        "targetScore"
-      );
-
-    case "levelName":
-      return field(row, "levelName", "name");
-
-    case "gameType":
-      return field(row, "gameType", "gameName");
-
-    case "levelNumber":
-      return field(row, "levelNumber", "difficulty");
-
-    case "duration":
-      return field(row, "duration", "durationSeconds");
-
-    default:
-      return field(row, key);
-  }
-}
-
-function recordName(
-  section: EditableSection,
-  row: Record<string, unknown>
-): string {
-  switch (section) {
-    case "badges":
-      return cell(row, "badgeName");
-    case "educationModules":
-      return cell(row, "videoName");
-    case "levels":
-      return cell(row, "levelName");
-    case "wasteCategories":
-      return cell(row, "categoryName");
-  }
-}
 
 export default function ManagementClient({
   datasets,
@@ -234,33 +71,25 @@ export default function ManagementClient({
 }) {
   const router = useRouter();
 
-  const [tab, setTab] = useState<SectionId>("users");
+  const [tab, setTab] = useState<ManagementSection>("users");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
-  const [game, setGame] = useState("all");
 
   const [showAddModal, setShowAddModal] = useState(false);
-  const [viewTarget, setViewTarget] = useState<RecordTarget | null>(
-    null
-  );
-  const [editTarget, setEditTarget] = useState<RecordTarget | null>(
-    null
-  );
-  const [deleteTarget, setDeleteTarget] =
-    useState<DeleteTarget | null>(null);
+  const [viewTarget, setViewTarget] = useState<RecordTarget | null>(null);
+  const [editTarget, setEditTarget] = useState<RecordTarget | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const [successMessage, setSuccessMessage] = useState("");
 
-  const section = sections.find((item) => item.id === tab)!;
   const dataset = datasets.find((item) => item.name === tab);
-
   const rows = dataset?.rows ?? [];
-  const columns = columnMap[tab];
+  const columns = COLUMN_MAP[tab];
 
   const filtered = useMemo(() => {
     return rows.filter((row) => {
       const matchesSearch = Object.values(row)
-        .map(text)
+        .map(displayValue)
         .join(" ")
         .toLowerCase()
         .includes(search.trim().toLowerCase());
@@ -268,65 +97,59 @@ export default function ManagementClient({
       const matchesStatus =
         tab === "users" ||
         status === "all" ||
-        statusOf(row) === status;
+        getStatus(row) === status;
 
-      const matchesGame =
-        tab !== "levels" ||
-        game === "all" ||
-        cell(row, "gameType").toLowerCase().includes(game);
-
-      return matchesSearch && matchesStatus && matchesGame;
+      return matchesSearch && matchesStatus;
     });
-  }, [rows, search, status, game, tab]);
+  }, [rows, search, status, tab]);
 
-  function switchTab(next: SectionId) {
-    setTab(next);
-    setSearch("");
-    setStatus("all");
-    setGame("all");
-    setSuccessMessage("");
+  function closeModals() {
     setShowAddModal(false);
     setViewTarget(null);
     setEditTarget(null);
     setDeleteTarget(null);
   }
 
+  function switchTab(next: ManagementSection) {
+    setTab(next);
+    setSearch("");
+    setStatus("all");
+    setSuccessMessage("");
+    closeModals();
+  }
+
   function handleChanged(message: string) {
-    setShowAddModal(false);
-    setViewTarget(null);
-    setEditTarget(null);
-    setDeleteTarget(null);
+    closeModals();
     setSuccessMessage(message);
     router.refresh();
   }
 
-  function openView(row: Record<string, unknown>) {
+  function openView(record: Record<string, unknown>) {
     setSuccessMessage("");
-    setViewTarget({ section: tab, record: row });
+    setViewTarget({ section: tab, record });
   }
 
   function openEdit(
     section: EditableSection,
-    row: Record<string, unknown>
+    record: Record<string, unknown>
   ) {
     setViewTarget(null);
-    setEditTarget({ section, record: row });
+    setEditTarget({ section, record });
   }
 
   function openDelete(
     section: EditableSection,
-    row: Record<string, unknown>
+    record: Record<string, unknown>
   ) {
-    const id = String(row.id ?? "");
-
-    if (!id) return;
+    const documentId = String(record.id ?? "");
+    if (!documentId) return;
 
     setViewTarget(null);
     setEditTarget(null);
     setDeleteTarget({
       collection: section,
-      documentId: id,
-      recordName: recordName(section, row),
+      documentId,
+      recordName: getRecordName(section, record),
     });
   }
 
@@ -348,7 +171,7 @@ export default function ManagementClient({
         role="tablist"
         aria-label="Management sections"
       >
-        {sections.map(({ id, label, icon: Icon }) => (
+        {sections.map(({ id, icon: Icon }) => (
           <button
             key={id}
             type="button"
@@ -358,55 +181,14 @@ export default function ManagementClient({
             onClick={() => switchTab(id)}
           >
             <Icon size={17} />
-            {label}
+            {SECTION_INFO[id].label}
           </button>
         ))}
-      </div>
-
-      <div className="th-section-heading">
-        <div>
-          <h2>{section.label}</h2>
-          <p>{section.subtitle}</p>
-        </div>
-
-        {tab !== "users" && (
-          <button
-            type="button"
-            className="th-add-button"
-            onClick={() => {
-              setSuccessMessage("");
-              setShowAddModal(true);
-            }}
-          >
-            <Plus size={17} />
-            Add New
-          </button>
-        )}
       </div>
 
       {successMessage && (
         <div className="th-success-message" role="status">
           {successMessage}
-        </div>
-      )}
-
-      {tab === "levels" && (
-        <div className="th-level-filters">
-          {[
-            ["all", "All games"],
-            ["sort", "Waste Sorting"],
-            ["clean", "Clean Up"],
-            ["match", "Waste Match"],
-          ].map(([value, label]) => (
-            <button
-              type="button"
-              key={value}
-              className={game === value ? "active" : ""}
-              onClick={() => setGame(value)}
-            >
-              {label}
-            </button>
-          ))}
         </div>
       )}
 
@@ -438,6 +220,20 @@ export default function ManagementClient({
               </select>
             </label>
           )}
+
+          {tab !== "users" && (
+            <button
+              type="button"
+              className="th-add-button"
+              onClick={() => {
+                setSuccessMessage("");
+                setShowAddModal(true);
+              }}
+            >
+              <Plus size={17} />
+              Add New
+            </button>
+          )}
         </div>
 
         <div className="th-table-scroll">
@@ -453,10 +249,10 @@ export default function ManagementClient({
             <tbody>
               {filtered.map((row, index) => (
                 <tr
-                  key={text(row.id ?? index)}
+                  key={String(row.id ?? index)}
                   className="th-clickable-row"
                   tabIndex={0}
-                  aria-label={`View record ${text(row.id)}`}
+                  aria-label={`View record ${displayValue(row.id)}`}
                   onClick={() => openView(row)}
                   onKeyDown={(event) => {
                     if (
@@ -476,7 +272,7 @@ export default function ManagementClient({
                           type="button"
                           className="th-delete-action"
                           title="Delete record"
-                          aria-label={`Delete ${recordName(tab, row)}`}
+                          aria-label={`Delete ${getRecordName(tab, row)}`}
                           onClick={(event) => {
                             event.stopPropagation();
                             openDelete(tab, row);
@@ -489,22 +285,22 @@ export default function ManagementClient({
                           <span className="th-record-icon">
                             <ArrowUpRight size={13} />
                           </span>
-                          <strong>{cell(row, "id")}</strong>
+                          <strong>{getCellValue(row, "id")}</strong>
                         </span>
                       ) : column.key === "status" ? (
                         <span
-                          className={`th-status ${statusOf(row)}`}
+                          className={`th-status ${getStatus(row)}`}
                         >
-                          {statusOf(row) === "unknown"
+                          {getStatus(row) === "unknown"
                             ? "Not specified"
-                            : statusOf(row)}
+                            : getStatus(row)}
                         </span>
                       ) : (
                         <span
                           className="th-cell-value"
-                          title={cell(row, column.key)}
+                          title={getCellValue(row, column.key)}
                         >
-                          {cell(row, column.key)}
+                          {getCellValue(row, column.key)}
                         </span>
                       )}
                     </td>
@@ -560,18 +356,12 @@ export default function ManagementClient({
           onClose={() => setViewTarget(null)}
           onEdit={() => {
             if (viewTarget.section !== "users") {
-              openEdit(
-                viewTarget.section,
-                viewTarget.record
-              );
+              openEdit(viewTarget.section, viewTarget.record);
             }
           }}
           onDelete={() => {
             if (viewTarget.section !== "users") {
-              openDelete(
-                viewTarget.section,
-                viewTarget.record
-              );
+              openDelete(viewTarget.section, viewTarget.record);
             }
           }}
         />

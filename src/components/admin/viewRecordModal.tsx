@@ -1,37 +1,17 @@
 "use client";
 
 import { X, Pencil, Trash2 } from "lucide-react";
-import {
-  type EditableSection,
-  fieldConfigs,
-  sectionTitles,
-} from "./recordFields";
-
-type Section = EditableSection | "users";
+import type { ManagementSection } from "@/config/collections";
+import { FIELD_CONFIGS, SECTION_TITLES } from "@/config/managementConfig";
+import { displayValue } from "@/utils/recordUtils";
 
 type Props = {
-  section: Section;
+  section: ManagementSection;
   record: Record<string, unknown>;
   onClose: () => void;
   onEdit: () => void;
   onDelete: () => void;
 };
-
-function displayValue(value: unknown): string {
-  if (value === undefined || value === null || value === "") {
-    return "—";
-  }
-
-  if (typeof value === "boolean") {
-    return value ? "Yes" : "No";
-  }
-
-  if (typeof value === "object") {
-    return JSON.stringify(value);
-  }
-
-  return String(value);
-}
 
 export default function ViewRecordModal({
   section,
@@ -51,16 +31,14 @@ export default function ViewRecordModal({
               !/password|token|secret|credential|session/i.test(key)
           )
           .map((key) => ({ key, label: key }))
-      : fieldConfigs[section].map(({ key, label }) => ({
+      : FIELD_CONFIGS[section].map(({ key, label }) => ({
           key,
           label,
         }));
 
   const imageUrl =
     section === "badges"
-      ? `/api/admin/management/badge-image?badgeId=${encodeURIComponent(
-          id
-        )}`
+      ? `/api/admin/management/badge-image?badgeId=${encodeURIComponent(id)}`
       : "";
 
   return (
@@ -79,7 +57,7 @@ export default function ViewRecordModal({
             <h2 id="view-record-title">
               {section === "users"
                 ? "User Details"
-                : `${sectionTitles[section]} Details`}
+                : `${SECTION_TITLES[section]} Details`}
             </h2>
             <p>View the selected Firestore record.</p>
           </div>
@@ -97,7 +75,6 @@ export default function ViewRecordModal({
         <div className="th-modal-body">
           {section === "badges" && (
             <div className="th-badge-preview">
-              {/* Protected same-origin image endpoint */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={imageUrl}

@@ -66,6 +66,12 @@ export const fieldConfigs: Record<
         { label: "Glass", value: "category_09" },
       ],
     },
+    {
+      key: "videoDuration",
+      label: "Video Duration",
+      type: "text",
+      placeholder: "e.g. 3:45",
+    },
   ],
 
   levels: [

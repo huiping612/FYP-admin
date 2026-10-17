@@ -3,14 +3,12 @@
 import { useState, type FormEvent } from "react";
 import { X, Plus, LoaderCircle } from "lucide-react";
 
-import {
-  type EditableSection,
-  fieldConfigs,
-  sectionTitles,
-  prepareData,
-  readFileAsBase64,
-  validateBadgeImage,
-} from "./recordFields";
+import type { EditableSection } from "@/config/collections";
+import { SECTION_TITLES } from "@/config/managementConfig";
+import { managementApi } from "@/lib/managementApi";
+import { prepareData } from "@/utils/recordUtils";
+import { readFileAsBase64, validateBadgeImage } from "@/utils/badgeImageUtils";
+import RecordFormFields from "./recordFormFields";
 
 type Props = {
   section: EditableSection;
@@ -27,16 +25,14 @@ export default function AddRecordModal({
     status: "active",
     isRecyclable: "true",
   });
+
   const [documentId, setDocumentId] = useState("");
   const [badgeImage, setBadgeImage] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   function updateValue(key: string, value: string) {
-    setValues((previous) => ({
-      ...previous,
-      [key]: value,
-    }));
+    setValues((prev) => ({ ...prev, [key]: value }));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -50,6 +46,7 @@ export default function AddRecordModal({
       const data = prepareData(section, values);
 
       let imageBase64: string | undefined;
+      let imageContentType: string | undefined;
 
       if (section === "badges") {
         if (!badgeImage) {
@@ -58,32 +55,17 @@ export default function AddRecordModal({
 
         validateBadgeImage(badgeImage);
         imageBase64 = await readFileAsBase64(badgeImage);
+        imageContentType = badgeImage.type;
       }
 
-      const response = await fetch("/api/admin/management", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          collection: section,
-          documentId: documentId.trim(),
-          data,
-          ...(section === "badges"
-            ? {
-                imageBase64,
-                imageContentType: badgeImage?.type,
-              }
-            : {}),
-        }),
+      await managementApi.create({
+        collection: section,
+        documentId: documentId.trim(),
+        data,
+        ...(section === "badges"
+          ? { imageBase64, imageContentType }
+          : {}),
       });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || "Unable to create record.");
-      }
 
       onCreated();
     } catch (err) {
@@ -109,7 +91,7 @@ export default function AddRecordModal({
               TRASH HUNT MANAGEMENT
             </div>
             <h2 id="add-record-title">
-              Add New {sectionTitles[section]}
+              Add New {SECTION_TITLES[section]}
             </h2>
             <p>Enter the information below.</p>
           </div>
@@ -149,64 +131,12 @@ export default function AddRecordModal({
               />
             </div>
 
-            {fieldConfigs[section].map((field) => (
-              <div className="th-form-group" key={field.key}>
-                <label htmlFor={`add-${field.key}`}>
-                  {field.label}
-                  {field.required && (
-                    <span className="th-required"> *</span>
-                  )}
-                </label>
-
-                {field.type === "textarea" ? (
-                  <textarea
-                    id={`add-${field.key}`}
-                    value={values[field.key] ?? ""}
-                    onChange={(e) =>
-                      updateValue(field.key, e.target.value)
-                    }
-                    placeholder={field.placeholder}
-                    required={field.required}
-                    rows={3}
-                    maxLength={2000}
-                  />
-                ) : field.type === "select" ? (
-                  <select
-                    id={`add-${field.key}`}
-                    value={
-                      values[field.key] ??
-                      (field.key === "isRecyclable" ? "true" : "")
-                    }
-                    onChange={(e) =>
-                      updateValue(field.key, e.target.value)
-                    }
-                    required={field.required}
-                  >
-                    {field.options?.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id={`add-${field.key}`}
-                    type={field.type}
-                    value={values[field.key] ?? ""}
-                    onChange={(e) =>
-                      updateValue(field.key, e.target.value)
-                    }
-                    placeholder={field.placeholder}
-                    required={field.required}
-                    min={field.type === "number" ? 0 : undefined}
-                    step={field.type === "number" ? 1 : undefined}
-                    maxLength={
-                      field.type === "text" ? 2000 : undefined
-                    }
-                  />
-                )}
-              </div>
-            ))}
+            <RecordFormFields
+              section={section}
+              values={values}
+              onChange={updateValue}
+              prefix="add"
+            />
 
             {section === "badges" && (
               <div className="th-form-group">

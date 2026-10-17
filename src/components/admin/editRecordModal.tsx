@@ -3,15 +3,12 @@
 import { useState, type FormEvent } from "react";
 import { X, Save, LoaderCircle } from "lucide-react";
 
-import {
-  type EditableSection,
-  fieldConfigs,
-  sectionTitles,
-  prepareData,
-  recordToValues,
-  readFileAsBase64,
-  validateBadgeImage,
-} from "./recordFields";
+import type { EditableSection } from "@/config/collections";
+import { FIELD_CONFIGS, SECTION_TITLES,} from "@/config/managementConfig";
+import { managementApi } from "@/lib/managementApi";
+import { prepareData, recordToValues } from "@/utils/recordUtils";
+import { readFileAsBase64, validateBadgeImage } from "@/utils/badgeImageUtils";
+import RecordFormFields from "./recordFormFields";
 
 type Props = {
   section: EditableSection;
@@ -37,10 +34,7 @@ export default function EditRecordModal({
   const [error, setError] = useState("");
 
   function updateValue(key: string, value: string) {
-    setValues((previous) => ({
-      ...previous,
-      [key]: value,
-    }));
+    setValues((prev) => ({ ...prev, [key]: value }));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -53,8 +47,9 @@ export default function EditRecordModal({
     try {
       const data = prepareData(section, values);
 
-      // Clear optional fields when the admin empties them.
-      for (const field of fieldConfigs[section]) {
+      // Preserve existing behavior: clearing an optional
+      // field saves an empty string to Firestore.
+      for (const field of FIELD_CONFIGS[section]) {
         if (
           !field.required &&
           (values[field.key] ?? "").trim() === ""
@@ -64,36 +59,22 @@ export default function EditRecordModal({
       }
 
       let imageBase64: string | undefined;
+      let imageContentType: string | undefined;
 
       if (section === "badges" && badgeImage) {
         validateBadgeImage(badgeImage);
         imageBase64 = await readFileAsBase64(badgeImage);
+        imageContentType = badgeImage.type;
       }
 
-      const response = await fetch("/api/admin/management", {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          collection: section,
-          documentId,
-          data,
-          ...(badgeImage
-            ? {
-                imageBase64,
-                imageContentType: badgeImage.type,
-              }
-            : {}),
-        }),
+      await managementApi.update({
+        collection: section,
+        documentId,
+        data,
+        ...(imageBase64
+          ? { imageBase64, imageContentType }
+          : {}),
       });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || "Unable to update record.");
-      }
 
       onSaved();
     } catch (err) {
@@ -119,7 +100,7 @@ export default function EditRecordModal({
               TRASH HUNT MANAGEMENT
             </div>
             <h2 id="edit-record-title">
-              Edit {sectionTitles[section]}
+              Edit {SECTION_TITLES[section]}
             </h2>
             <p>Update the information below.</p>
           </div>
@@ -143,56 +124,12 @@ export default function EditRecordModal({
               <small>Document ID cannot be changed.</small>
             </div>
 
-            {fieldConfigs[section].map((field) => (
-              <div className="th-form-group" key={field.key}>
-                <label htmlFor={`edit-${field.key}`}>
-                  {field.label}
-                  {field.required && (
-                    <span className="th-required"> *</span>
-                  )}
-                </label>
-
-                {field.type === "textarea" ? (
-                  <textarea
-                    id={`edit-${field.key}`}
-                    value={values[field.key] ?? ""}
-                    onChange={(e) =>
-                      updateValue(field.key, e.target.value)
-                    }
-                    required={field.required}
-                    rows={3}
-                    maxLength={2000}
-                  />
-                ) : field.type === "select" ? (
-                  <select
-                    id={`edit-${field.key}`}
-                    value={values[field.key] ?? ""}
-                    onChange={(e) =>
-                      updateValue(field.key, e.target.value)
-                    }
-                    required={field.required}
-                  >
-                    {field.options?.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id={`edit-${field.key}`}
-                    type={field.type}
-                    value={values[field.key] ?? ""}
-                    onChange={(e) =>
-                      updateValue(field.key, e.target.value)
-                    }
-                    required={field.required}
-                    min={field.type === "number" ? 0 : undefined}
-                    step={field.type === "number" ? 1 : undefined}
-                  />
-                )}
-              </div>
-            ))}
+            <RecordFormFields
+              section={section}
+              values={values}
+              onChange={updateValue}
+              prefix="edit"
+            />
 
             {section === "badges" && (
               <div className="th-form-group">
@@ -244,7 +181,6 @@ export default function EditRecordModal({
             >
               Cancel
             </button>
-
             <button
               type="submit"
               className="th-btn-create"

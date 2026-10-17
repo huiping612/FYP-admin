@@ -3,8 +3,11 @@
 import { useState } from "react";
 import { Trash2, LoaderCircle } from "lucide-react";
 
+import type { EditableSection } from "@/config/collections";
+import { managementApi } from "@/lib/managementApi";
+
 type Props = {
-  collection: string;
+  collection: EditableSection;
   documentId: string;
   recordName: string;
   onClose: () => void;
@@ -28,24 +31,7 @@ export default function DeleteRecordModal({
     setError("");
 
     try {
-      const response = await fetch("/api/admin/management", {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          collection,
-          documentId,
-        }),
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || "Unable to delete record.");
-      }
-
+      await managementApi.delete(collection, documentId);
       onDeleted();
     } catch (err) {
       setError(
