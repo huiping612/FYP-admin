@@ -1,10 +1,10 @@
-
 "use client";
 
 import { type ReactNode, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
+import { ShieldCheck } from "lucide-react";
 
 import {
   LayoutDashboard,
@@ -19,11 +19,13 @@ import "@/styles/admin.css";
 interface AdminShellProps {
   children: ReactNode;
   adminName: string;
+  adminRole: string;
 }
 
 export default function AdminShell({
   children,
   adminName,
+  adminRole,
 }: AdminShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -32,6 +34,7 @@ export default function AdminShell({
 
   const isDashboard = pathname.startsWith("/dashboard");
   const isManagement = pathname.startsWith("/management");
+  const isAdministrators = pathname.startsWith("/administrators");
 
   const displayName = adminName?.trim() || "Administrator";
 
@@ -113,6 +116,13 @@ export default function AdminShell({
             <PanelsTopLeft size={18} />
             Management
           </Link>
+          <Link
+            href="/administrators"
+            className={isAdministrators ? "active" : ""}
+          >
+            <ShieldCheck size={18} />
+            Administrators
+          </Link>
         </nav>
 
         {/* Bottom-left administrator profile */}
@@ -136,7 +146,9 @@ export default function AdminShell({
               <small>
                 {loggingOut
                   ? "Signing out..."
-                  : "Administrator"}
+                  : adminRole === "super_admin"
+                    ? "Super Admin"
+                    : "Administrator"}
               </small>
             </span>
 

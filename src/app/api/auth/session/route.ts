@@ -83,25 +83,6 @@ export async function POST(request: NextRequest) {
 
     const authUser = await adminAuth.getUser(decodedToken.uid);
 
-    console.log("========== ADMIN LOGIN DEBUG ==========");
-
-    console.log("Firebase Project:", adminAuth.app.options.projectId);
-
-    console.log("Authenticated UID:", decodedToken.uid);
-
-    console.log("Authenticated Email:", decodedToken.email);
-
-    console.log("Firebase User Email:", authUser.email);
-
-    console.log("Email Verified:", authUser.emailVerified);
-
-    console.log("Account Disabled:", authUser.disabled);
-
-    console.log("Admin Role:", adminData?.role);
-
-    console.log("Admin Active:", adminData?.isActive);
-
-    console.log("=======================================");
 
     if (authUser.disabled) {
       return NextResponse.json(

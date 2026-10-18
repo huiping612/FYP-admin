@@ -92,7 +92,7 @@
 }
 
 .th-nav-label {
-  margin: 65px 14px 24px;
+  margin: 45px 14px 16px;
   color: #98a69a;
   font-size: 10px;
   font-weight: 700;
@@ -1594,4 +1594,12 @@
 .th-btn-delete:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+
+.th-admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }

@@ -22,9 +22,12 @@ async function AdminAuthGuard({
   }
 
   return (
-    <AdminShell adminName={admin.adminName}>
-      {children}
-    </AdminShell>
+  <AdminShell
+    adminName={admin.adminName}
+    adminRole={admin.role}
+  >
+    {children}
+  </AdminShell>
   );
 }
 
