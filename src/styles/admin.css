@@ -285,7 +285,7 @@
 
 .th-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 17px;
   margin-bottom: 21px;
 }
@@ -818,6 +818,7 @@
   align-items: center;
   gap: 12px;
   color: #446b57;
+  margin-left: auto;
 }
 
 .th-select-wrap select {

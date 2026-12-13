@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { getCurrentAdmin } from "@/lib/requireAdmin";
+import { connection } from "next/server";
 
 export async function GET() {
+  await connection();
+  
   const currentAdmin = await getCurrentAdmin();
 
   if (!currentAdmin) {

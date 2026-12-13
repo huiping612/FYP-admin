@@ -1,8 +1,8 @@
-
 import "server-only";
 
 import { cookies } from "next/headers";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
+import { connection } from "next/server";
 
 export const ADMIN_COOKIE_NAME = "trash_hunt_admin_session";
 
@@ -20,13 +20,16 @@ export function isAdminRole(value: unknown): value is AdminRole {
 }
 
 export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
-  try {
-    const cookieStore = await cookies();
-    const sessionCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
+  await connection();
 
-    if (!sessionCookie) {
-      return null;
-    }
+  const cookieStore = await cookies();
+  const sessionCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
+
+  if (!sessionCookie) {
+    return null;
+  }
+
+  try {
 
     const decoded = await adminAuth.verifySessionCookie(
       sessionCookie,

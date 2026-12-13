@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-
+import { connection } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { getCurrentAdmin } from "@/lib/requireAdmin";
 import { COLLECTIONS } from "@/config/collections";
 
 export async function GET(request: NextRequest) {
+  await connection();
+
   try {
     const admin = await getCurrentAdmin();
 

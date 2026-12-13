@@ -182,7 +182,6 @@ async function DashboardData() {
 
   const popularity: Record<string, number> = {
     "Waste Sorting": 0,
-    "Clean Up": 0,
     "Waste Match": 0,
   };
 
@@ -333,13 +332,6 @@ async function DashboardData() {
       icon: ScanLine,
       tone: "orange",
       note: "All recorded scans",
-    },
-    {
-      label: "Scan accuracy",
-      value: "N/A",
-      icon: Target,
-      tone: "purple",
-      note: "Needs verified scan outcomes",
     },
   ];
 
