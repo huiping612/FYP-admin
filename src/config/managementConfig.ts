@@ -91,6 +91,7 @@ export const COLUMN_MAP: Record<
     { label: "Record", key: "id" },
     { label: "Name", key: "badgeName" },
     { label: "Required Score", key: "requiredScore" },
+    { label: "Description", key: "description"},
     { label: "Status", key: "status" },
     { label: "Actions", key: "actions" },
   ],
@@ -106,7 +107,7 @@ export const COLUMN_MAP: Record<
     { label: "Record", key: "id" },
     { label: "Name", key: "levelName" },
     { label: "Level", key: "level" },
-    { label: "Required Score", key: "requiredScore" },
+    { label: "Required XP", key: "requiredXP" },
     { label: "Status", key: "status" },
     { label: "Actions", key: "actions" },
   ],
@@ -181,8 +182,8 @@ export const FIELD_CONFIGS: Record<
       placeholder: "e.g. 2",
     },
     {
-      key: "requiredScore",
-      label: "Required Score",
+      key: "requiredXP",
+      label: "Required XP",
       type: "number",
       placeholder: "e.g. 100",
     },
@@ -227,7 +228,11 @@ export const ALLOWED_FIELDS: Record<
   EditableSection,
   string[]
 > = {
-  badges: ["badgeName", "requiredScore", "status"],
+  badges: [
+    "badgeName", 
+    "requiredScore",
+    "description", 
+    "status"],
   educationModules: [
     "videoName",
     "youtubeUrl",
@@ -238,7 +243,7 @@ export const ALLOWED_FIELDS: Record<
   levels: [
     "levelName",
     "level",
-    "requiredScore",
+    "requiredXP",
     "status",
   ],
   wasteCategories: [
@@ -257,11 +262,12 @@ export const REQUIRED_FIELDS: Record<
 > = {
   badges: ["badgeName", "requiredScore"],
   educationModules: ["videoName", "youtubeUrl"],
-  levels: ["levelName", "level", "requiredScore"],
+  levels: ["levelName", "level", "requiredXP"],
   wasteCategories: ["categoryName", "isRecyclable"],
 };
 
 export const NUMERIC_FIELDS = new Set([
   "requiredScore",
+  "requiredXP",
   "level",
 ]);

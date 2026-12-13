@@ -173,7 +173,7 @@ export default function AdminShell({
                 ? "Dashboard"
                 : isManagement
                 ? "Management"
-                : "Workspace"}
+                : "Administrators"}
             </strong>
           </div>
         </header>

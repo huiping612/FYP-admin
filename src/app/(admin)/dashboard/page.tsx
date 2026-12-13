@@ -1,653 +1,1014 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { adminDb } from "@/lib/firebaseAdmin";
-import { COLLECTIONS } from "@/config/collections";
+import { redirect } from "next/navigation";
+import Link from "next/link";
 
 import {
-  DAY_MS,
-  toDate,
-  timeLabel,
-  getGameName,
-} from "@/utils/dateUtils";
-
-import {
-  Users,
   Gamepad2,
   ScanLine,
   Target,
-  Activity,
-  Leaf,
+  Award,
   RefreshCw,
+  TrendingUp,
+  Flame,
+  Layers,
+  Activity,
 } from "lucide-react";
 
+import { getCurrentAdmin } from "@/lib/requireAdmin";
+
+import {
+  getDashboardStatistics,
+  type DashboardPeriod,
+  type DashboardStatistics,
+} from "@/services/dashboardService";
+
+import DashboardStats
+  from "@/components/admin/dashboard/dashboardStats";
+
+import VerticalBarChart
+  from "@/components/admin/dashboard/verticalBarChart";
+
+import DifficultyAnalysis
+  from "@/components/admin/dashboard/difficultyAnalysis";
+
+import "@/styles/dashboard.css";
+
 // =====================================================
-// CONSTANTS
+// TYPES AND CONSTANTS
 // =====================================================
 
-const MAX_RECENT_DOCS = 1000;
-const CHART_DAYS = 7;
-const RECENT_ACTIVITY_LIMIT = 5;
-const TIME_ZONE = "Asia/Kuala_Lumpur";
-
-// =====================================================
-// TYPES
-// =====================================================
-
-type ActivityItem = {
-  id: string;
-  title: string;
-  subtitle: string;
-  time: Date;
-  kind: "game" | "scan";
+type PageProps = {
+  searchParams: Promise<{
+    period?: string;
+  }>;
 };
 
-type ChartDay = {
-  key: string;
-  label: string;
-  games: number;
-  scans: number;
-};
+const COLORS = [
+  "#79A477",
+  "#D8AD78",
+  "#8FAFC5",
+  "#A89AC5",
+  "#A8BA82",
+  "#C6A58F",
+];
 
 // =====================================================
-// HELPER FUNCTIONS
+// FORMAT HELPERS
 // =====================================================
 
-// Generate YYYY-MM-DD using Malaysia timezone
-function malaysiaDateKey(date: Date): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-
-  const get = (type: string) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-
-  return `${get("year")}-${get("month")}-${get("day")}`;
+function formatNumber(value: number | null): string {
+  return value === null
+    ? "—"
+    : value.toLocaleString("en-MY", {
+        maximumFractionDigits: 1,
+      });
 }
 
-// Create chart days based on Malaysia calendar dates
-function createChartDays(now: Date): ChartDay[] {
-  const todayKey = malaysiaDateKey(now);
+function formatPercent(value: number | null): string {
+  return value === null
+    ? "—"
+    : `${value.toFixed(1)}%`;
+}
 
-  // Anchor at Malaysia midnight, represented as UTC.
-  // Malaysia is UTC+8 and does not observe DST.
-  const todayMalaysiaMidnight =
-    new Date(`${todayKey}T00:00:00+08:00`);
+function formatDuration(seconds: number | null): string {
+  if (seconds === null) return "—";
 
-  return Array.from({ length: CHART_DAYS }, (_, index) => {
-    const date = new Date(
-      todayMalaysiaMidnight.getTime() -
-        (CHART_DAYS - 1 - index) * DAY_MS
-    );
+  const total = Math.round(seconds);
+  const minutes = Math.floor(total / 60);
+  const remaining = total % 60;
 
-    return {
-      key: malaysiaDateKey(date),
-      label: date.toLocaleDateString("en-US", {
-        weekday: "short",
-        timeZone: TIME_ZONE,
-      }),
-      games: 0,
-      scans: 0,
-    };
-  });
+  return minutes > 0
+    ? `${minutes}m ${remaining}s`
+    : `${remaining}s`;
+}
+
+function formatImprovement(value: number | null): string {
+  if (value === null) return "—";
+
+  return `${value > 0 ? "+" : ""}${value.toFixed(1)} pp`;
+}
+
+function getPeriodLabel(period: DashboardPeriod) {
+  if (period === "7") return "Last 7 days";
+  if (period === "30") return "Last 30 days";
+
+  return "All time";
 }
 
 // =====================================================
-// DASHBOARD DATA
+// HEADER
 // =====================================================
 
-async function DashboardData() {
-  await connection();
-
-  // ---------------------------------------------------
-  // 1. LOAD TOTAL COUNTS
-  // ---------------------------------------------------
-
-  let counts: number[];
-
-  try {
-    const collections = [
-      COLLECTIONS.USERS,
-      COLLECTIONS.GAME_SESSIONS,
-      COLLECTIONS.SCANNER_RESULTS,
-    ];
-
-    counts = await Promise.all(
-      collections.map(async (collection) => {
-        const snapshot = await adminDb
-          .collection(collection)
-          .count()
-          .get();
-
-        return snapshot.data().count;
-      })
-    );
-  } catch (error) {
-    console.error("Dashboard totals failed:", error);
-
-    return (
-      <p className="th-error">
-        Unable to load Firestore statistics. Check your
-        server logs and Firebase Admin credentials.
-      </p>
-    );
-  }
-
-  // ---------------------------------------------------
-  // 2. LOAD RECENT GAME AND SCANNER RECORDS
-  // ---------------------------------------------------
-
-  let games: FirebaseFirestore.QueryDocumentSnapshot[] = [];
-  let scans: FirebaseFirestore.QueryDocumentSnapshot[] = [];
-  let recentLoadError = false;
-
-  try {
-    const [gameSnapshot, scanSnapshot] = await Promise.all([
-      adminDb
-        .collection(COLLECTIONS.GAME_SESSIONS)
-        .orderBy("timestamp", "desc")
-        .limit(MAX_RECENT_DOCS)
-        .get(),
-
-      adminDb
-        .collection(COLLECTIONS.SCANNER_RESULTS)
-        .orderBy("timestamp", "desc")
-        .limit(MAX_RECENT_DOCS)
-        .get(),
-    ]);
-
-    games = gameSnapshot.docs;
-    scans = scanSnapshot.docs;
-  } catch (error) {
-    console.error("Dashboard recent records failed:", error);
-    recentLoadError = true;
-  }
-
-  // ---------------------------------------------------
-  // 3. PREPARE CHART DATA
-  // ---------------------------------------------------
-
-  const now = Date.now();
-  const currentDate = new Date(now);
-
-  const last24Hours = now - DAY_MS;
-
-  const days = createChartDays(currentDate);
-
-  const daysByKey = new Map(
-    days.map((day) => [day.key, day])
-  );
-
-  const popularity: Record<string, number> = {
-    "Waste Sorting": 0,
-    "Waste Match": 0,
-  };
-
-  const recent: ActivityItem[] = [];
-
-  let last24Games = 0;
-  let last24Scans = 0;
-
-  // ---------------------------------------------------
-  // 4. PROCESS GAME SESSIONS
-  // ---------------------------------------------------
-
-  for (const document of games) {
-    const record = document.data();
-
-    const time = toDate(
-      record.timestamp ??
-        record.createdAt ??
-        record.playedAt ??
-        record.startTime
-    );
-
-    if (!time) continue;
-
-    const timestamp = time.getTime();
-
-    const name = getGameName(
-      record.gameType ??
-        record.gameName ??
-        record.game
-    );
-
-    if (
-      timestamp >= last24Hours &&
-      timestamp <= now
-    ) {
-      last24Games++;
-    }
-
-    if (timestamp <= now) {
-      const chartDay = daysByKey.get(
-        malaysiaDateKey(time)
-      );
-
-      if (chartDay) {
-        chartDay.games++;
-
-        if (name in popularity) {
-          popularity[name]++;
-        }
-      }
-    }
-
-    recent.push({
-      id: `game-${document.id}`,
-      title: `${name} game session`,
-      subtitle: "Game session",
-      time,
-      kind: "game",
-    });
-  }
-
-  // ---------------------------------------------------
-  // 5. PROCESS SCANNER RECORDS
-  // ---------------------------------------------------
-
-  for (const document of scans) {
-    const record = document.data();
-
-    const time = toDate(
-      record.timestamp ?? record.createdAt
-    );
-
-    if (!time) continue;
-
-    const timestamp = time.getTime();
-
-    if (
-      timestamp >= last24Hours &&
-      timestamp <= now
-    ) {
-      last24Scans++;
-    }
-
-    if (timestamp <= now) {
-      const chartDay = daysByKey.get(
-        malaysiaDateKey(time)
-      );
-
-      if (chartDay) {
-        chartDay.scans++;
-      }
-    }
-
-    recent.push({
-      id: `scan-${document.id}`,
-      title: `Waste scanned: ${String(
-        record.categoryName ?? "Unknown"
-      )}`,
-      subtitle: "Waste scanner",
-      time,
-      kind: "scan",
-    });
-  }
-
-  // ---------------------------------------------------
-  // 6. CALCULATE STATISTICS
-  // ---------------------------------------------------
-
-  const maxBar = Math.max(
-    1,
-    ...days.flatMap((day) => [
-      day.games,
-      day.scans,
-    ])
-  );
-
-  const totalPopular = Object.values(popularity).reduce(
-    (sum, count) => sum + count,
-    0
-  );
-
-  const recentActivities = recent
-    .sort(
-      (a, b) =>
-        b.time.getTime() - a.time.getTime()
-    )
-    .slice(0, RECENT_ACTIVITY_LIMIT);
-
-  const statCards = [
-    {
-      label: "Total users",
-      value: counts[0].toLocaleString(),
-      icon: Users,
-      tone: "green",
-      note: "Registered players",
-    },
-    {
-      label: "Total game sessions",
-      value: counts[1].toLocaleString(),
-      icon: Gamepad2,
-      tone: "blue",
-      note: "All recorded sessions",
-    },
-    {
-      label: "Total waste scans",
-      value: counts[2].toLocaleString(),
-      icon: ScanLine,
-      tone: "orange",
-      note: "All recorded scans",
-    },
+function DashboardHeader({
+  period,
+}: {
+  period: DashboardPeriod;
+}) {
+  const periods = [
+    { value: "all", label: "All time" },
+    { value: "30", label: "30 days" },
+    { value: "7", label: "7 days" },
   ];
 
-  // =====================================================
-  // DASHBOARD UI
-  // =====================================================
-
   return (
-    <>
-      {/* PAGE HEADER */}
+    <header className="da-page-header">
+      <div className="da-heading-text">
+        <div className="th-kicker">
+          YOUR COMMUNITY, WELL MANAGED
+        </div>
 
-      <div className="th-kicker">
-        YOUR COMMUNITY AT A GLANCE
+        <h1 className="th-title">
+          Dashboard.
+        </h1>
+
+        <p className="th-subtitle">
+          Monitor player engagement, game performance
+          and learning progress.
+        </p>
       </div>
 
-      <div className="th-page-heading">
-        <div>
-          <h1 className="th-title">
-            Dashboard.
-          </h1>
-
-          <p className="th-subtitle">
-            A clear view of your community and
-            what&apos;s happening in Trash Hunt.
-          </p>
+      <div className="da-header-actions">
+        <div
+          className="da-period-filter"
+          aria-label="Statistics period"
+        >
+          {periods.map(({ value, label }) => (
+            <Link
+              key={value}
+              href={`/dashboard?period=${value}`}
+              className={
+                period === value ? "active" : ""
+              }
+              aria-current={
+                period === value ? "page" : undefined
+              }
+            >
+              {label}
+            </Link>
+          ))}
         </div>
 
         <a
-          href="/dashboard"
-          className="th-refresh"
+          href={`/dashboard?period=${period}`}
+          className="da-refresh"
         >
-          <RefreshCw size={14} />
+          <RefreshCw size={15} />
           Refresh
         </a>
       </div>
+    </header>
+  );
+}
 
-      {/* STATISTICS CARDS */}
+// =====================================================
+// HORIZONTAL BAR
+// =====================================================
 
-      <div className="th-stats">
-        {statCards.map(
-          ({ label, value, icon: Icon, tone, note }) => (
+function AnalyticsBar({
+  label,
+  value,
+  max,
+  display,
+  tone = "green",
+}: {
+  label: string;
+  value: number;
+  max: number;
+  display: string;
+  tone?: "green" | "orange" | "blue";
+}) {
+  const width =
+    max > 0
+      ? Math.max(
+          0,
+          Math.min(100, (value / max) * 100)
+        )
+      : 0;
+
+  return (
+    <div className="da-bar-row">
+      <div className="da-bar-label">
+        <span>{label}</span>
+        <strong>{display}</strong>
+      </div>
+
+      <div className="da-bar-track">
+        <div
+          className={`da-bar-fill ${tone}`}
+          style={{ width: `${width}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+// =====================================================
+// PLAYER ENGAGEMENT
+// =====================================================
+
+function PlayerEngagement({
+  overview,
+  periodLabel,
+}: {
+  overview: DashboardStatistics["overview"];
+  periodLabel: string;
+}) {
+  const participation =
+    overview.totalUsers > 0
+      ? (
+          overview.activePlayers /
+          overview.totalUsers
+        ) * 100
+      : null;
+
+  return (
+    <section className="da-engagement-summary">
+      <div className="da-engagement-heading">
+        <h2>Player Engagement</h2>
+        <p>{periodLabel}</p>
+      </div>
+
+      <div className="da-summary-metric">
+        <span>Participating Players</span>
+
+        <strong>
+          {overview.activePlayers}
+          <small> / {overview.totalUsers}</small>
+        </strong>
+      </div>
+
+      <div className="da-summary-metric">
+        <span>Sessions per Participating Player</span>
+
+        <strong>
+          {formatNumber(overview.averageSessions)}
+        </strong>
+      </div>
+
+      <div className="da-summary-metric">
+        <span>Player Participation</span>
+
+        <strong>
+          {formatPercent(participation)}
+        </strong>
+      </div>
+    </section>
+  );
+}
+
+// =====================================================
+// DAILY PLAYER ENGAGEMENT
+// =====================================================
+
+function DailyEngagement({
+  records,
+  period,
+}: {
+  records: DashboardStatistics["dailyEngagement"];
+  period: DashboardPeriod;
+}) {
+  const hasActivity = records.some(
+    (record) => record.plays > 0
+  );
+
+  const description =
+    period === "all"
+      ? "14 days ending on the latest recorded activity"
+      : period === "30"
+        ? "Latest 14 days within the selected period"
+        : "Last 7 days";
+
+  return (
+    <section className="da-card da-section">
+      <div className="da-section-header">
+        <div>
+          <h2>Daily Player Engagement</h2>
+          <p>{description}</p>
+        </div>
+
+        <Activity size={19} />
+      </div>
+
+      {hasActivity ? (
+        <>
+          <VerticalBarChart
+            items={records.map((record) => ({
+              label: record.label,
+              value: record.plays,
+            }))}
+            unit="games played"
+          />
+
+          <div className="da-chart-legend">
+            <i />
+            Recorded Games Played
+          </div>
+        </>
+      ) : (
+        <p className="da-empty">
+          No daily activities recorded for this period.
+        </p>
+      )}
+    </section>
+  );
+}
+
+// =====================================================
+// GAME POPULARITY
+// =====================================================
+
+function GamePopularity({
+  records,
+}: {
+  records: DashboardStatistics["gamePopularity"];
+}) {
+  const total = records.reduce(
+    (sum, game) => sum + game.count,
+    0
+  );
+
+  let accumulated = 0;
+
+  const segments = records.map((game, index) => {
+    const color = COLORS[index % COLORS.length];
+
+    const start = accumulated;
+
+    const share =
+      total > 0
+        ? (game.count / total) * 100
+        : 0;
+
+    accumulated += share;
+
+    return {
+      ...game,
+      color,
+      share,
+      gradient:
+        `${color} ${start}% ${accumulated}%`,
+    };
+  });
+
+  const gradient =
+    total > 0
+      ? `conic-gradient(${segments
+          .map((segment) => segment.gradient)
+          .join(", ")})`
+      : "#E9EEE6";
+
+  return (
+    <section className="da-card da-section">
+      <div className="da-section-header">
+        <div>
+          <h2>Game Popularity</h2>
+          <p>Distribution of gameplay sessions.</p>
+        </div>
+
+        <Gamepad2 size={19} />
+      </div>
+
+      <div className="da-donut-wrapper">
+        <div
+          className="da-donut-chart"
+          style={{ background: gradient }}
+        >
+          <div className="da-donut-center">
+            <strong>{total}</strong>
+            <span>Game sessions</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="da-donut-legend">
+        {segments.map((game, index) => (
+          <div
+            className="da-donut-legend-row"
+            key={`${game.name}-${index}`}
+          >
+            <div>
+              <i
+                style={{
+                  backgroundColor: game.color,
+                }}
+              />
+              <span>{game.name}</span>
+            </div>
+
+            <div className="da-donut-legend-value">
+              <strong>
+                {game.share.toFixed(1)}%
+              </strong>
+
+              <small>
+                {game.count} sessions
+              </small>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {!total && (
+        <p className="da-empty">
+          No game sessions recorded.
+        </p>
+      )}
+    </section>
+  );
+}
+
+// =====================================================
+// GAME PERFORMANCE
+// =====================================================
+
+function GamePerformance({
+  records,
+}: {
+  records: DashboardStatistics["gamePerformance"];
+}) {
+  return (
+    <section className="da-card da-section">
+      <div className="da-section-header">
+        <div>
+          <h2>Game Performance</h2>
+
+          <p>
+            Compare recorded player performance
+            across game types.
+          </p>
+        </div>
+
+        <Target size={19} />
+      </div>
+
+      <div className="da-table-scroll">
+        <table className="da-table">
+          <thead>
+            <tr>
+              <th>Game</th>
+              <th>Sessions</th>
+              <th>Players</th>
+              <th>Accuracy</th>
+              <th>Avg. Score</th>
+              <th>Avg. XP</th>
+              <th>Avg. Duration</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {records.map((record) => (
+              <tr key={record.id}>
+                <td>
+                  <div className="da-game-name">
+                    <div className="da-icon green">
+                      <Gamepad2 size={17} />
+                    </div>
+
+                    <strong>{record.name}</strong>
+                  </div>
+                </td>
+
+                <td>{record.sessions}</td>
+                <td>{record.players}</td>
+
+                <td>
+                  <span className="da-accuracy">
+                    {formatPercent(record.accuracy)}
+                  </span>
+                </td>
+
+                <td>
+                  {formatNumber(record.averageScore)}
+                </td>
+
+                <td>
+                  {formatNumber(record.averageXp)}
+                </td>
+
+                <td>
+                  {formatDuration(
+                    record.averageDuration
+                  )}
+                </td>
+              </tr>
+            ))}
+
+            {!records.length && (
+              <tr>
+                <td colSpan={7} className="da-empty">
+                  No game performance records.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+// =====================================================
+// LEARNING PERFORMANCE
+// =====================================================
+
+function LearningPerformance({
+  records,
+}: {
+  records: DashboardStatistics["learningPerformance"];
+}) {
+  return (
+    <section className="da-card da-section">
+      <div className="da-section-header">
+        <div>
+          <h2>Learning Performance</h2>
+
+          <p>
+            First and latest comparable gameplay attempts.
+          </p>
+        </div>
+
+        <TrendingUp size={19} />
+      </div>
+
+      {records.map((game) => (
+        <div
+          className="da-learning-card"
+          key={game.id}
+        >
+          <div className="da-learning-header">
+            <strong>{game.name}</strong>
+
+            <span>
+              {game.players} players ·{" "}
+              {game.comparisons} comparisons
+            </span>
+          </div>
+
+          {game.improvement !== null ? (
+            <>
+              <AnalyticsBar
+                label="First attempt"
+                value={game.firstAccuracy ?? 0}
+                max={100}
+                display={formatPercent(
+                  game.firstAccuracy
+                )}
+                tone="orange"
+              />
+
+              <AnalyticsBar
+                label="Latest attempt"
+                value={game.latestAccuracy ?? 0}
+                max={100}
+                display={formatPercent(
+                  game.latestAccuracy
+                )}
+              />
+
+              <div className="da-improvement">
+                <span>Performance change</span>
+
+                <strong
+                  className={
+                    game.improvement > 0
+                      ? "positive"
+                      : game.improvement < 0
+                        ? "negative"
+                        : ""
+                  }
+                >
+                  {formatImprovement(
+                    game.improvement
+                  )}
+                </strong>
+              </div>
+            </>
+          ) : (
+            <p className="da-empty">
+              At least two comparable attempts
+              are required.
+            </p>
+          )}
+        </div>
+      ))}
+
+      {!records.length && (
+        <p className="da-empty">
+          No gameplay records available.
+        </p>
+      )}
+
+      <p className="da-note">
+        Compares attempts by the same player,
+        game and difficulty.
+        Changes are measured in percentage points.
+      </p>
+    </section>
+  );
+}
+
+// =====================================================
+// PLAYER LEVEL DISTRIBUTION
+// =====================================================
+
+function LevelDistribution({
+  records,
+  totalUsers,
+}: {
+  records: DashboardStatistics["levelDistribution"];
+  totalUsers: number;
+}) {
+  const progressedPlayers = records
+    .filter(
+      (item) =>
+        item.level !== null &&
+        item.level > 1
+    )
+    .reduce(
+      (sum, item) => sum + item.count,
+      0
+    );
+
+  return (
+    <section className="da-card da-section">
+      <div className="da-section-header">
+        <div>
+          <h2>Player Level Distribution</h2>
+
+          <p>
+            Current progression of registered players.
+          </p>
+        </div>
+
+        <Layers size={19} />
+      </div>
+
+      <div className="da-chart-summary">
+        <div>
+          <span>Total players</span>
+          <strong>{totalUsers}</strong>
+        </div>
+
+        <div>
+          <span>Players beyond Level 1</span>
+          <strong>{progressedPlayers}</strong>
+        </div>
+      </div>
+
+      <VerticalBarChart
+        items={records.map((item) => ({
+          label: item.name,
+          value: item.count,
+          color:
+            item.id === "unknown"
+              ? "#C5CCC2"
+              : "#79A477",
+        }))}
+        unit="players"
+      />
+
+      <div className="da-chart-legend">
+        <i />
+        Number of players
+      </div>
+    </section>
+  );
+}
+
+// =====================================================
+// PLAYER ACHIEVEMENTS
+// =====================================================
+
+function PlayerAchievements({
+  achievements,
+  periodLabel,
+}: {
+  achievements: DashboardStatistics["achievements"];
+  periodLabel: string;
+}) {
+  const items = [
+    {
+      label: "Average Player XP",
+      value: formatNumber(
+        achievements.averageXp
+      ),
+      note: "Current profiles",
+      icon: Target,
+      tone: "green",
+    },
+    {
+      label: "Players Earning Badges",
+      value: achievements.playersWithBadges,
+      note: periodLabel,
+      icon: Award,
+      tone: "orange",
+    },
+    {
+      label: "Average Longest Streak",
+      value: formatNumber(
+        achievements.averageLongestStreak
+      ),
+      note: "Days · all time",
+      icon: Flame,
+      tone: "orange",
+    },
+    {
+      label: "Highest Recorded Streak",
+      value: formatNumber(
+        achievements.highestStreak
+      ),
+      note: "Days · all time",
+      icon: TrendingUp,
+      tone: "green",
+    },
+  ];
+
+  return (
+    <section className="da-card da-section">
+      <div className="da-section-header">
+        <div>
+          <h2>Player Achievements</h2>
+
+          <p>XP, badges and activity streaks.</p>
+        </div>
+
+        <Award size={19} />
+      </div>
+
+      <div className="da-achievement-grid">
+        {items.map(
+          ({ label, value, note, icon: Icon, tone }) => (
             <div
-              className="th-card th-stat"
+              className="da-achievement"
               key={label}
             >
-              <div className="th-stat-top">
-                <span>{label}</span>
-
-                <span
-                  className={`th-stat-icon ${tone}`}
-                >
-                  <Icon size={20} />
-                </span>
+              <div className={`da-icon ${tone}`}>
+                <Icon size={19} />
               </div>
 
+              <span>{label}</span>
               <strong>{value}</strong>
               <small>{note}</small>
             </div>
           )
         )}
       </div>
+    </section>
+  );
+}
 
-      {/* CURRENT ACTIVITY */}
+// =====================================================
+// SCANNER CATEGORY DISTRIBUTION
+// =====================================================
 
-      <section className="th-green-box th-now">
+function ScannerCategories({
+  records,
+  totalScans,
+}: {
+  records: DashboardStatistics["scannerCategories"];
+  totalScans: number;
+}) {
+  return (
+    <section className="da-card da-section">
+      <div className="da-section-header">
         <div>
-          <div className="th-kicker">
-            <Activity size={13} />
-            ACTIVITY PREVIEW
-          </div>
-
-          <h2>Happening now</h2>
+          <h2>Most Scanned Waste Categories</h2>
 
           <p>
-            Recorded activity from the loaded sample.
+            Distribution of recorded scanner results.
           </p>
         </div>
 
-        <div className="th-now-metric">
-          <span>Game sessions</span>
-          <strong>{last24Games}</strong>
-          <small>Past 24 hours · sampled</small>
-        </div>
-
-        <div className="th-now-metric">
-          <span>Waste scans</span>
-          <strong>{last24Scans}</strong>
-          <small>Past 24 hours · sampled</small>
-        </div>
-      </section>
-
-      {/* CHARTS */}
-
-      <div className="th-grid">
-        {/* COMMUNITY ACTIVITY */}
-
-        <section className="th-card th-section">
-          <div className="th-card-heading">
-            <div>
-              <h2>Community activity</h2>
-              <p>
-                Game sessions and waste scans
-              </p>
-            </div>
-
-            <span className="th-period">
-              Past 7 days
-            </span>
-          </div>
-
-          <div className="th-chart">
-            {days.map((day) => (
-              <div
-                className="th-day"
-                key={day.key}
-              >
-                <div className="th-bars">
-                  <div
-                    className="th-bar"
-                    style={{
-                      height: `${
-                        (day.games / maxBar) * 100
-                      }%`,
-                    }}
-                    title={`${day.games} game sessions`}
-                  />
-
-                  <div
-                    className="th-bar scan"
-                    style={{
-                      height: `${
-                        (day.scans / maxBar) * 100
-                      }%`,
-                    }}
-                    title={`${day.scans} waste scans`}
-                  />
-                </div>
-
-                <span>{day.label}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="th-legend">
-            <span>
-              <i className="th-dot" />
-              Game sessions
-            </span>
-
-            <span>
-              <i className="th-dot scan" />
-              Waste scans
-            </span>
-          </div>
-        </section>
-
-        {/* GAME POPULARITY */}
-
-        <section className="th-card th-section">
-          <div className="th-card-heading">
-            <div>
-              <h2>Game popularity</h2>
-              <p>
-                Sessions by game · past 7 days
-              </p>
-            </div>
-
-            <Gamepad2
-              size={18}
-              className="th-soft-icon"
-            />
-          </div>
-
-          <div className="th-popularity">
-            {Object.entries(popularity).map(
-              ([name, count], index) => {
-                const percentage = totalPopular
-                  ? Math.round(
-                      (count / totalPopular) * 100
-                    )
-                  : 0;
-
-                return (
-                  <div key={name}>
-                    <div className="th-pop">
-                      <span>
-                        <span
-                          className={`th-game-symbol game-${index}`}
-                        >
-                          {index === 0
-                            ? "♻"
-                            : index === 1
-                            ? "✦"
-                            : "◇"}
-                        </span>
-
-                        {name}
-                      </span>
-
-                      <strong>
-                        {percentage}%
-                      </strong>
-                    </div>
-
-                    <div className="th-progress">
-                      <div
-                        className={`progress-${index}`}
-                        style={{
-                          width: `${percentage}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                );
-              }
-            )}
-          </div>
-        </section>
+        <ScanLine size={19} />
       </div>
 
-      {/* RECENT ACTIVITY AND ENGAGEMENT */}
+      <div className="da-chart-summary">
+        <div>
+          <span>Total scans</span>
+          <strong>{totalScans}</strong>
+        </div>
 
-      <div className="th-grid">
-        {/* RECENT ACTIVITY */}
+        <div>
+          <span>Most scanned category</span>
 
-        <section className="th-card th-section">
-          <div className="th-card-heading">
-            <div>
-              <h2>Recent activity</h2>
-              <p>
-                Latest recorded sessions and scans
-              </p>
-            </div>
-
-            <Activity
-              size={18}
-              className="th-soft-icon"
-            />
-          </div>
-
-          {recentActivities.map((item) => (
-            <div
-              className="th-recent"
-              key={item.id}
-            >
-              <span
-                className={`th-activity-icon ${item.kind}`}
-              >
-                {item.kind === "game" ? (
-                  <Gamepad2 size={16} />
-                ) : (
-                  <ScanLine size={16} />
-                )}
-              </span>
-
-              <div>
-                <strong>{item.title}</strong>
-                <small>{item.subtitle}</small>
-              </div>
-
-              <time>
-                {timeLabel(item.time)}
-              </time>
-            </div>
-          ))}
-
-          {recentActivities.length === 0 && (
-            <p className="th-empty">
-              {recentLoadError
-                ? "Unable to load recent activity."
-                : "No recent activity found."}
-            </p>
-          )}
-        </section>
-
-        {/* COMMUNITY ENGAGEMENT */}
-
-        <section className="th-green-box th-engagement">
-          <div className="th-kicker">
-            <Leaf size={14} />
-            COMMUNITY ENGAGEMENT
-          </div>
-
-          <h2>
-            A little play.
-            <br />
-            A lasting impact.
-          </h2>
-
-          <strong>
-            {counts[0].toLocaleString()}
-            <span> registered players</span>
+          <strong className="da-summary-category">
+            {records[0]?.name ?? "—"}
           </strong>
-
-          <p>
-            Learning better habits,
-            one game at a time.
-          </p>
-
-          <div className="th-engagement-footer">
-            <span className="th-header-dot" />
-            Community statistics from Firestore
-          </div>
-        </section>
+        </div>
       </div>
 
-      {/* DATA NOTICE */}
+      <VerticalBarChart
+        items={records.map((item, index) => ({
+          label: item.name,
+          value: item.count,
+          color: COLORS[index % COLORS.length],
+        }))}
+        unit="scans"
+      />
 
-      <p className="th-sample-note">
-        Activity charts, popularity and recent activity
-        use up to {MAX_RECENT_DOCS.toLocaleString()} fetched
-        documents per collection. They may be incomplete
-        when collections are larger; total cards use
-        Firestore aggregate counts.
+      <div className="da-chart-legend">
+        Number of recorded scans
+      </div>
+    </section>
+  );
+}
+
+// =====================================================
+// SCANNER CONFIDENCE
+// =====================================================
+
+function ScannerConfidence({
+  statistics,
+}: {
+  statistics: DashboardStatistics["scannerConfidence"];
+}) {
+  return (
+    <section className="da-card da-section">
+      <div className="da-section-header">
+        <div>
+          <h2>Scanner Confidence</h2>
+
+          <p>
+            Recognition confidence from saved results.
+          </p>
+        </div>
+
+        <Target size={19} />
+      </div>
+
+      <div className="da-confidence-display">
+        <strong>
+          {formatPercent(
+            statistics.averageConfidence
+          )}
+        </strong>
+
+        <span>Average confidence</span>
+      </div>
+
+      <AnalyticsBar
+        label="High confidence (≥70%)"
+        value={statistics.highConfidence}
+        max={statistics.recordedConfidence}
+        display={`${statistics.highConfidence} scans`}
+      />
+
+      <AnalyticsBar
+        label="Low confidence (<70%)"
+        value={statistics.lowConfidence}
+        max={statistics.recordedConfidence}
+        display={`${statistics.lowConfidence} scans`}
+        tone="orange"
+      />
+
+      <p className="da-note">
+        {statistics.recordedConfidence} results
+        contain valid confidence values.
       </p>
-    </>
+
+      {statistics.missingConfidence > 0 && (
+        <p className="da-note">
+          {statistics.missingConfidence} results
+          have missing or invalid confidence values.
+        </p>
+      )}
+
+      <p className="da-note">
+        Recognition confidence is not verified
+        classification accuracy.
+      </p>
+    </section>
+  );
+}
+
+// =====================================================
+// MAIN DASHBOARD
+// =====================================================
+
+async function DashboardData({
+  searchParams,
+}: PageProps) {
+  await connection();
+
+  const admin = await getCurrentAdmin();
+
+  if (!admin) {
+    redirect("/");
+  }
+
+  const params = await searchParams;
+
+  const period: DashboardPeriod =
+    params.period === "7" ||
+    params.period === "30"
+      ? params.period
+      : "all";
+
+  const periodLabel = getPeriodLabel(period);
+
+  let data: DashboardStatistics;
+
+  try {
+    data = await getDashboardStatistics(period);
+  } catch (error) {
+    console.error(
+      "Dashboard loading failed:",
+      error
+    );
+
+    return (
+      <div className="da-error">
+        <h2>Unable to load dashboard statistics</h2>
+
+        <p>
+          Check the Firebase connection and server
+          logs, then try again.
+        </p>
+
+        <a
+          href={`/dashboard?period=${period}`}
+          className="da-refresh"
+        >
+          <RefreshCw size={15} />
+          Try again
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="da-dashboard">
+      <DashboardHeader period={period} />
+
+      <DashboardStats
+        overview={data.overview}
+        periodLabel={periodLabel}
+      />
+
+      <PlayerEngagement
+        overview={data.overview}
+        periodLabel={periodLabel}
+      />
+
+      <div className="da-grid">
+        <DailyEngagement
+          records={data.dailyEngagement}
+          period={period}
+        />
+
+        <GamePopularity
+          records={data.gamePopularity}
+        />
+      </div>
+
+      <GamePerformance
+        records={data.gamePerformance}
+      />
+
+      <div className="da-grid">
+        <LearningPerformance
+          records={data.learningPerformance}
+        />
+
+        <DifficultyAnalysis
+          records={data.difficultyPerformance}
+        />
+      </div>
+
+      <div className="da-grid">
+        <LevelDistribution
+          records={data.levelDistribution}
+          totalUsers={data.overview.totalUsers}
+        />
+
+        <PlayerAchievements
+          achievements={data.achievements}
+          periodLabel={periodLabel}
+        />
+      </div>
+
+      <div className="da-grid">
+        <ScannerCategories
+          records={data.scannerCategories}
+          totalScans={data.overview.totalScans}
+        />
+
+        <ScannerConfidence
+          statistics={data.scannerConfidence}
+        />
+      </div>
+
+      <div className="da-data-note">
+        <span className="da-live-dot" />
+
+        Statistics calculated from Firebase records.
+        Registered player totals, current levels, XP
+        and historical streaks are displayed across
+        all time. Other statistics follow the
+        selected period.
+      </div>
+    </div>
   );
 }
 
@@ -655,10 +1016,18 @@ async function DashboardData() {
 // PAGE EXPORT
 // =====================================================
 
-export default function DashboardPage() {
+export default function DashboardPage({
+  searchParams,
+}: PageProps) {
   return (
-    <Suspense fallback={null}>
-      <DashboardData />
+    <Suspense
+      fallback={
+        <div className="da-loading">
+          Loading dashboard statistics...
+        </div>
+      }
+    >
+      <DashboardData searchParams={searchParams} />
     </Suspense>
   );
 }
