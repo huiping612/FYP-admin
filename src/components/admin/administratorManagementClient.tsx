@@ -3,9 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search,
   ShieldCheck,
-  Eye,
   X,
-  RefreshCw,
   Plus,
   Pencil,
   Trash2,
@@ -139,7 +137,7 @@ export default function AdministratorManagementClient({
                 <th>Email</th>
                 <th>Role</th>
                 <th>Status</th>
-                <th>Action</th>
+                <th>Actions</th>
               </tr>
             </thead>
 
@@ -158,7 +156,27 @@ export default function AdministratorManagementClient({
                 </tr>
               ) : (
                 filtered.map((admin) => (
-                  <tr key={admin.uid}>
+                  <tr
+                    key={admin.uid}
+                    className="th-clickable-row"
+                    tabIndex={0}
+                    aria-label={`View administrator ${admin.adminName}`}
+                    onClick={() => setSelectedAdmin(admin)}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) {
+                        return;
+                      }
+
+                      if (
+                        event.key === "Enter" ||
+                        event.key === " "
+                      ) {
+                        event.preventDefault();
+                        setSelectedAdmin(admin);
+                      }
+                    }}
+                  >
+                    {/* Administrator name */}
                     <td>
                       <span className="th-record">
                         <span className="th-record-icon">
@@ -194,37 +212,24 @@ export default function AdministratorManagementClient({
                     </td>
 
                     <td>
-                    <div className="th-admin-actions">
-                        <button
-                        type="button"
-                        className="th-refresh"
-                        onClick={() => setSelectedAdmin(admin)}
-                        >
-                        <Eye size={15} />
-                        </button>
-
-                        {canManage && (
-                        <>
-                            <button
+                      {canManage && admin.uid !== currentUid ? (
+                        <div className="th-admin-actions">
+                          <button
                             type="button"
-                            className="th-refresh"
-                            onClick={() => setEditTarget(admin)}
-                            >
-                            <Pencil size={15} />
-                            </button>
-
-                            {admin.uid !== currentUid && (
-                            <button
-                                type="button"
-                                className="th-delete-action"
-                                onClick={() => setDeleteTarget(admin)}
-                            >
-                                <Trash2 size={15} />
-                            </button>
-                            )}
-                        </>
-                        )}
-                    </div>
+                            className="th-delete-action"
+                            title="Delete administrator"
+                            aria-label={`Delete ${admin.adminName}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setDeleteTarget(admin);
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="th-muted">—</span>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -243,6 +248,7 @@ export default function AdministratorManagementClient({
         </div>
       </div>
 
+      {/* Administrator Details Modal */}
       {selectedAdmin && (
         <div className="th-modal-overlay">
           <div
@@ -273,26 +279,38 @@ export default function AdministratorManagementClient({
             </div>
 
             <div className="th-modal-body">
-              {[
-                ["Administrator UID", selectedAdmin.uid],
-                ["Name", selectedAdmin.adminName],
-                ["Email", selectedAdmin.email],
-                [
-                  "Role",
-                  selectedAdmin.role === "super_admin"
+              <div className="th-detail-item">
+                <span>Administrator UID</span>
+                <strong>{selectedAdmin.uid}</strong>
+              </div>
+
+              <div className="th-detail-item">
+                <span>Name</span>
+                <strong>{selectedAdmin.adminName}</strong>
+              </div>
+
+              <div className="th-detail-item">
+                <span>Email</span>
+                <strong>{selectedAdmin.email}</strong>
+              </div>
+
+              <div className="th-detail-item">
+                <span>Role</span>
+                <strong>
+                  {selectedAdmin.role === "super_admin"
                     ? "Super Admin"
-                    : "Admin",
-                ],
-                [
-                  "Status",
-                  selectedAdmin.isActive ? "Active" : "Inactive",
-                ],
-              ].map(([label, value]) => (
-                <div className="th-detail-item" key={label}>
-                  <span>{label}</span>
-                  <strong>{value}</strong>
-                </div>
-              ))}
+                    : "Admin"}
+                </strong>
+              </div>
+
+              <div className="th-detail-item">
+                <span>Status</span>
+                <strong>
+                  {selectedAdmin.isActive
+                    ? "Active"
+                    : "Inactive"}
+                </strong>
+              </div>
             </div>
 
             <div className="th-modal-footer">
@@ -303,6 +321,38 @@ export default function AdministratorManagementClient({
               >
                 Close
               </button>
+
+              {canManage && (
+                <>
+                  {/* Edit administrator */}
+                  <button
+                    type="button"
+                    className="th-btn-create"
+                    onClick={() => {
+                      setEditTarget(selectedAdmin);
+                      setSelectedAdmin(null);
+                    }}
+                  >
+                    <Pencil size={17} />
+                    Edit
+                  </button>
+
+                  {/* Delete administrator */}
+                  {selectedAdmin.uid !== currentUid && (
+                    <button
+                      type="button"
+                      className="th-btn-delete"
+                      onClick={() => {
+                        setDeleteTarget(selectedAdmin);
+                        setSelectedAdmin(null);
+                      }}
+                    >
+                      <Trash2 size={17} />
+                      Delete
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           </div>
         </div>

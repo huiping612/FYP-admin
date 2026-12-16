@@ -53,7 +53,13 @@ async function ManagementData() {
 
 export default function ManagementPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense 
+      fallback={
+        <div className="da-loading">
+          Loading management details...
+        </div>
+      }
+    >
       <ManagementData />
     </Suspense>
   );

@@ -29,6 +29,9 @@ import DashboardStats
 import VerticalBarChart
   from "@/components/admin/dashboard/verticalBarChart";
 
+import LearningPerformance
+  from "@/components/admin/dashboard/learningPerformance";
+
 import DifficultyAnalysis
   from "@/components/admin/dashboard/difficultyAnalysis";
 
@@ -81,12 +84,6 @@ function formatDuration(seconds: number | null): string {
   return minutes > 0
     ? `${minutes}m ${remaining}s`
     : `${remaining}s`;
-}
-
-function formatImprovement(value: number | null): string {
-  if (value === null) return "—";
-
-  return `${value > 0 ? "+" : ""}${value.toFixed(1)} pp`;
 }
 
 function getPeriodLabel(period: DashboardPeriod) {
@@ -508,105 +505,7 @@ function GamePerformance({
   );
 }
 
-// =====================================================
-// LEARNING PERFORMANCE
-// =====================================================
 
-function LearningPerformance({
-  records,
-}: {
-  records: DashboardStatistics["learningPerformance"];
-}) {
-  return (
-    <section className="da-card da-section">
-      <div className="da-section-header">
-        <div>
-          <h2>Learning Performance</h2>
-
-          <p>
-            First and latest comparable gameplay attempts.
-          </p>
-        </div>
-
-        <TrendingUp size={19} />
-      </div>
-
-      {records.map((game) => (
-        <div
-          className="da-learning-card"
-          key={game.id}
-        >
-          <div className="da-learning-header">
-            <strong>{game.name}</strong>
-
-            <span>
-              {game.players} players ·{" "}
-              {game.comparisons} comparisons
-            </span>
-          </div>
-
-          {game.improvement !== null ? (
-            <>
-              <AnalyticsBar
-                label="First attempt"
-                value={game.firstAccuracy ?? 0}
-                max={100}
-                display={formatPercent(
-                  game.firstAccuracy
-                )}
-                tone="orange"
-              />
-
-              <AnalyticsBar
-                label="Latest attempt"
-                value={game.latestAccuracy ?? 0}
-                max={100}
-                display={formatPercent(
-                  game.latestAccuracy
-                )}
-              />
-
-              <div className="da-improvement">
-                <span>Performance change</span>
-
-                <strong
-                  className={
-                    game.improvement > 0
-                      ? "positive"
-                      : game.improvement < 0
-                        ? "negative"
-                        : ""
-                  }
-                >
-                  {formatImprovement(
-                    game.improvement
-                  )}
-                </strong>
-              </div>
-            </>
-          ) : (
-            <p className="da-empty">
-              At least two comparable attempts
-              are required.
-            </p>
-          )}
-        </div>
-      ))}
-
-      {!records.length && (
-        <p className="da-empty">
-          No gameplay records available.
-        </p>
-      )}
-
-      <p className="da-note">
-        Compares attempts by the same player,
-        game and difficulty.
-        Changes are measured in percentage points.
-      </p>
-    </section>
-  );
-}
 
 // =====================================================
 // PLAYER LEVEL DISTRIBUTION
@@ -725,7 +624,7 @@ function PlayerAchievements({
   ];
 
   return (
-    <section className="da-card da-section">
+    <section className="da-card da-section da-achievements-panel">
       <div className="da-section-header">
         <div>
           <h2>Player Achievements</h2>
@@ -824,7 +723,7 @@ function ScannerConfidence({
   statistics: DashboardStatistics["scannerConfidence"];
 }) {
   return (
-    <section className="da-card da-section">
+    <section className="da-card da-section da-confidence-panel">
       <div className="da-section-header">
         <div>
           <h2>Scanner Confidence</h2>
@@ -846,38 +745,42 @@ function ScannerConfidence({
 
         <span>Average confidence</span>
       </div>
+      
+      <div className="da-confidence-breakdown">
+        <AnalyticsBar
+          label="High confidence (≥70%)"
+          value={statistics.highConfidence}
+          max={statistics.recordedConfidence}
+          display={`${statistics.highConfidence} scans`}
+        />
 
-      <AnalyticsBar
-        label="High confidence (≥70%)"
-        value={statistics.highConfidence}
-        max={statistics.recordedConfidence}
-        display={`${statistics.highConfidence} scans`}
-      />
+        <AnalyticsBar
+          label="Low confidence (<70%)"
+          value={statistics.lowConfidence}
+          max={statistics.recordedConfidence}
+          display={`${statistics.lowConfidence} scans`}
+          tone="orange"
+        />
+      </div>
 
-      <AnalyticsBar
-        label="Low confidence (<70%)"
-        value={statistics.lowConfidence}
-        max={statistics.recordedConfidence}
-        display={`${statistics.lowConfidence} scans`}
-        tone="orange"
-      />
-
-      <p className="da-note">
-        {statistics.recordedConfidence} results
-        contain valid confidence values.
-      </p>
-
-      {statistics.missingConfidence > 0 && (
+      <div className="da-confidence-footer">
         <p className="da-note">
-          {statistics.missingConfidence} results
-          have missing or invalid confidence values.
+          {statistics.recordedConfidence} results
+          contain valid confidence values.
         </p>
-      )}
 
-      <p className="da-note">
-        Recognition confidence is not verified
-        classification accuracy.
-      </p>
+        {statistics.missingConfidence > 0 && (
+          <p className="da-note">
+            {statistics.missingConfidence} results
+            have missing or invalid confidence values.
+          </p>
+        )}
+
+        <p className="da-note">
+          Recognition confidence is not verified
+          classification accuracy.
+        </p>
+      </div>
     </section>
   );
 }

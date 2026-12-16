@@ -25,7 +25,13 @@ async function AdministratorsContent() {
 
 export default function AdministratorsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense 
+      fallback={
+        <div className="da-loading">
+          Loading administrators details...
+        </div>
+      }
+    >
       <AdministratorsContent />
     </Suspense>
   );

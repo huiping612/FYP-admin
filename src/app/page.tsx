@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Recycle, ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Recycle, Leaf, ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { loginAdmin } from "@/services/authService";
 import "@/styles/login.css";
@@ -103,7 +103,10 @@ export default function LoginPage() {
 
         {/* Logo */}
         <div className="login-logo">
-          <Recycle size={24} strokeWidth={2.5} />
+          <span className="login-brand-icon">
+            <Leaf size={23} />
+          </span>
+
           <span className="login-logo-text">
             Trash Hunt
           </span>
@@ -141,7 +144,10 @@ export default function LoginPage() {
 
           {/* Mobile Logo */}
           <div className="login-mobile-logo">
-            <Recycle size={26} />
+            <span className="login-brand-icon">
+              <Leaf size={23} />
+            </span>
+
             <span className="login-logo-text">
               Trash Hunt
             </span>

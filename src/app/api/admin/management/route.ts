@@ -17,7 +17,21 @@ import {
   MAX_BADGE_IMAGE_BYTES,
 } from "@/config/managementConfig";
 
+// ==================================================
+// Types and configuration
+// ==================================================
+
 type Collection = EditableSection;
+
+type RecordData = Record<string, string | number | boolean>;
+
+type RequestBody = {
+  collection: Collection;
+  documentId?: string;
+  data: Record<string, unknown>;
+  imageBase64?: unknown;
+  imageContentType?: unknown;
+};
 
 const collectionMap: Record<Collection, string> = {
   badges: COLLECTIONS.BADGES,
@@ -26,113 +40,463 @@ const collectionMap: Record<Collection, string> = {
   wasteCategories: COLLECTIONS.WASTE_CATEGORIES,
 };
 
-const allowedFields = ALLOWED_FIELDS;
-const requiredFields = REQUIRED_FIELDS;
-const numericFields = NUMERIC_FIELDS;
+// ==================================================
+// Error handling
+// ==================================================
 
-const MAX_IMAGE_BYTES = MAX_BADGE_IMAGE_BYTES;
-
-function isCollection(value: unknown): value is Collection {
-  return isEditableSection(value);
+class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number = 400
+  ) {
+    super(message);
+  }
 }
 
-export async function PATCH(request: Request) {
-  try {
-    // Verify administrator access
-    const admin = await getCurrentAdmin();
+function errorResponse(message: string, status = 400) {
+  return NextResponse.json(
+    { error: message },
+    { status }
+  );
+}
 
-    if (!admin) {
-      return NextResponse.json(
-        { error: "Unauthorized administrator." },
-        { status: 401 }
+function handleError(error: unknown) {
+  console.error("Management API error:", error);
+
+  if (error instanceof ApiError) {
+    return errorResponse(error.message, error.status);
+  }
+
+  if (error instanceof SyntaxError) {
+    return errorResponse("Invalid request data.");
+  }
+
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error
+  ) {
+    const code = String(error.code);
+
+    if (code === "6" || code === "already-exists") {
+      return errorResponse(
+        "This document ID already exists.",
+        409
       );
     }
 
-    const body = await request.json();
+    if (code === "5" || code === "not-found") {
+      return errorResponse("Record not found.", 404);
+    }
+  }
 
-    const { collection, documentId, data } = body;
+  return errorResponse(
+    "Unable to process management request.",
+    500
+  );
+}
 
-    // Validate collection
-    if (!isCollection(collection)) {
-      return NextResponse.json(
-        { error: "Invalid collection." },
-        { status: 400 }
-      );
+// ==================================================
+// Administrator authorization
+// ==================================================
+
+async function requireAdmin() {
+  const admin = await getCurrentAdmin();
+
+  if (!admin) {
+    throw new ApiError(
+      "Unauthorized administrator.",
+      401
+    );
+  }
+}
+
+// ==================================================
+// Request validation
+// ==================================================
+
+function validDocumentId(id: string): boolean {
+  return /^[a-zA-Z0-9_-]{1,120}$/.test(id);
+}
+
+async function readRequest(
+  request: Request
+): Promise<RequestBody> {
+  const body: unknown = await request.json();
+
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    !("collection" in body) ||
+    !isEditableSection(body.collection) ||
+    !("data" in body) ||
+    !body.data ||
+    typeof body.data !== "object" ||
+    Array.isArray(body.data)
+  ) {
+    throw new ApiError("Invalid request data.");
+  }
+
+  if (
+    "documentId" in body &&
+    body.documentId !== undefined &&
+    typeof body.documentId !== "string"
+  ) {
+    throw new ApiError("Invalid document ID.");
+  }
+
+  return body as RequestBody;
+}
+
+// ==================================================
+// Record validation
+// ==================================================
+
+function validateData(
+  collection: Collection,
+  input: Record<string, unknown>
+): RecordData {
+  const data: RecordData = {};
+
+  for (const key of ALLOWED_FIELDS[collection]) {
+    const value = input[key];
+
+    if (value === undefined) {
+      continue;
     }
 
-    // Validate document ID
-    if (
-      typeof documentId !== "string" ||
-      !/^[a-zA-Z0-9_-]{1,120}$/.test(documentId)
-    ) {
-      return NextResponse.json(
-        { error: "Invalid document ID." },
-        { status: 400 }
-      );
-    }
-
-    // Validate submitted data
-    if (!data || typeof data !== "object" || Array.isArray(data)) {
-      return NextResponse.json(
-        { error: "Invalid record data." },
-        { status: 400 }
-      );
-    }
-
-    const updateData: Record<string, string | number | boolean> = {};
-
-    // Only accept configured fields
-    for (const key of allowedFields[collection]) {
-      const value = data[key];
-
-      if (value === undefined) {
-        continue;
-      }
-
-      if (numericFields.has(key)) {
-        if (
-          typeof value !== "number" ||
-          !Number.isFinite(value) ||
-          !Number.isInteger(value) ||
-          value < 0
-        ) {
-          return NextResponse.json(
-            { error: `Invalid numeric value for ${key}.` },
-            { status: 400 }
-          );
-        }
-
-        updateData[key] = value;
-        continue;
-      }
-
-      if (key === "isRecyclable") {
-        if (typeof value !== "boolean") {
-          return NextResponse.json(
-            { error: "Invalid recyclable value." },
-            { status: 400 }
-          );
-        }
-
-        updateData[key] = value;
-        continue;
-      }
-
-      if (typeof value !== "string") {
-        return NextResponse.json(
-          { error: `Invalid value for ${key}.` },
-          { status: 400 }
+    // Validate numeric fields
+    if (NUMERIC_FIELDS.has(key)) {
+      if (
+        typeof value !== "number" ||
+        !Number.isSafeInteger(value) ||
+        value < 0
+      ) {
+        throw new ApiError(
+          `Invalid numeric value for ${key}.`
         );
       }
 
-      updateData[key] = value.trim();
+      data[key] = value;
+      continue;
     }
 
-    // Prevent empty updates
-    if (Object.keys(updateData).length === 0) {
-      return NextResponse.json(
-        { error: "No valid fields to update." },
-        { status: 400 }
+    // Validate Boolean fields
+    if (key === "isRecyclable") {
+      if (typeof value !== "boolean") {
+        throw new ApiError(
+          "Invalid recyclable value."
+        );
+      }
+
+      data[key] = value;
+      continue;
+    }
+
+    // Validate text fields
+    if (typeof value !== "string") {
+      throw new ApiError(
+        `Invalid value for ${key}.`
+      );
+    }
+
+    const trimmed = value.trim();
+
+    if (trimmed.length > 2000) {
+      throw new ApiError(`${key} is too long.`);
+    }
+
+    data[key] =
+      key === "categoryName"
+        ? trimmed.toLowerCase()
+        : trimmed;
+  }
+
+  return data;
+}
+
+function validateRequiredFields(
+  collection: Collection,
+  data: Record<string, unknown>
+) {
+  for (const key of REQUIRED_FIELDS[collection]) {
+    const value = data[key];
+
+    if (
+      value === undefined ||
+      value === null ||
+      value === ""
+    ) {
+      throw new ApiError(`${key} is required.`);
+    }
+  }
+}
+
+function validateSpecialFields(
+  collection: Collection,
+  data: RecordData
+) {
+  // Validate status
+  if (
+    data.status !== undefined &&
+    data.status !== "active" &&
+    data.status !== "inactive"
+  ) {
+    throw new ApiError("Invalid status.");
+  }
+
+  // Validate YouTube URL
+  if (
+    collection === "educationModules" &&
+    typeof data.youtubeUrl === "string"
+  ) {
+    let url: URL;
+
+    try {
+      url = new URL(data.youtubeUrl);
+    } catch {
+      throw new ApiError(
+        "Enter a valid YouTube URL."
+      );
+    }
+
+    const allowedHosts = [
+      "youtube.com",
+      "www.youtube.com",
+      "m.youtube.com",
+      "youtu.be",
+    ];
+
+    if (
+      url.protocol !== "https:" ||
+      !allowedHosts.includes(url.hostname)
+    ) {
+      throw new ApiError(
+        "Enter a valid HTTPS YouTube URL."
+      );
+    }
+  }
+}
+
+// ==================================================
+// Badge image handling
+// ==================================================
+
+function decodeBadgeImage(
+  imageBase64: unknown,
+  contentType: unknown
+) {
+  if (
+    typeof imageBase64 !== "string" ||
+    typeof contentType !== "string" ||
+    !["image/png", "image/jpeg"].includes(contentType)
+  ) {
+    throw new ApiError(
+      "Please select a valid PNG or JPG badge image."
+    );
+  }
+
+  if (
+    imageBase64.length >
+    Math.ceil(MAX_BADGE_IMAGE_BYTES / 3) * 4
+  ) {
+    throw new ApiError(
+      "Badge image must be 700 KB or smaller."
+    );
+  }
+
+  const base64Pattern =
+    /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+  if (!base64Pattern.test(imageBase64)) {
+    throw new ApiError("Invalid image data.");
+  }
+
+  const imageData = Buffer.from(
+    imageBase64,
+    "base64"
+  );
+
+  if (
+    imageData.length === 0 ||
+    imageData.length > MAX_BADGE_IMAGE_BYTES
+  ) {
+    throw new ApiError(
+      "Badge image must be 700 KB or smaller."
+    );
+  }
+
+  const isPng = imageData.subarray(0, 8).equals(
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+  );
+
+  const isJpeg =
+    imageData[0] === 0xff &&
+    imageData[1] === 0xd8 &&
+    imageData[2] === 0xff;
+
+  if (
+    (contentType === "image/png" && !isPng) ||
+    (contentType === "image/jpeg" && !isJpeg)
+  ) {
+    throw new ApiError(
+      "Image content does not match its format."
+    );
+  }
+
+  return {
+    imageData,
+    contentType,
+    updatedAt: FieldValue.serverTimestamp(),
+  };
+}
+
+// ==================================================
+// POST — Create new record
+// ==================================================
+
+export async function POST(request: Request) {
+  try {
+    await requireAdmin();
+
+    const body = await readRequest(request);
+    const collection = body.collection;
+
+    const data = validateData(
+      collection,
+      body.data
+    );
+
+    validateRequiredFields(collection, data);
+    validateSpecialFields(collection, data);
+
+    const documentId =
+      body.documentId?.trim() ?? "";
+
+    if (
+      documentId &&
+      !validDocumentId(documentId)
+    ) {
+      throw new ApiError("Invalid document ID.");
+    }
+
+    // Waste categories require a fixed document ID
+    if (
+      collection === "wasteCategories" &&
+      !documentId
+    ) {
+      throw new ApiError(
+        "Waste category document ID is required."
+      );
+    }
+
+    const collectionRef = adminDb.collection(
+      collectionMap[collection]
+    );
+
+    // Use manual ID or generate a Firestore ID
+    const docRef = documentId
+      ? collectionRef.doc(documentId)
+      : collectionRef.doc();
+
+    const recordData = {
+      ...data,
+      status: data.status ?? "active",
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+
+    // Create badge and badge image together
+    if (collection === "badges") {
+      const image = decodeBadgeImage(
+        body.imageBase64,
+        body.imageContentType
+      );
+
+      const imageRef = adminDb
+        .collection(COLLECTIONS.BADGE_IMAGES)
+        .doc(docRef.id);
+
+      const batch = adminDb.batch();
+
+      batch.create(docRef, {
+        ...recordData,
+        badgeImagePath: docRef.id,
+      });
+
+      batch.create(imageRef, image);
+
+      await batch.commit();
+    } else {
+      // Create record without overwriting existing data
+      await docRef.create(recordData);
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        id: docRef.id,
+        message: "Record created successfully.",
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+// ==================================================
+// PATCH — Update existing record
+// ==================================================
+
+export async function PATCH(request: Request) {
+  try {
+    await requireAdmin();
+
+    const body = await readRequest(request);
+    const collection = body.collection;
+
+    const documentId =
+      body.documentId?.trim() ?? "";
+
+    if (!validDocumentId(documentId)) {
+      throw new ApiError("Invalid document ID.");
+    }
+
+    const data = validateData(
+      collection,
+      body.data
+    );
+
+    validateSpecialFields(collection, data);
+
+    const imageProvided =
+      body.imageBase64 !== undefined ||
+      body.imageContentType !== undefined;
+
+    if (
+      imageProvided &&
+      collection !== "badges"
+    ) {
+      throw new ApiError(
+        "Image uploads are only supported for badges."
+      );
+    }
+
+    const image = imageProvided
+      ? decodeBadgeImage(
+          body.imageBase64,
+          body.imageContentType
+        )
+      : null;
+
+    if (
+      Object.keys(data).length === 0 &&
+      !image
+    ) {
+      throw new ApiError(
+        "No valid fields to update."
       );
     }
 
@@ -140,39 +504,46 @@ export async function PATCH(request: Request) {
       .collection(collectionMap[collection])
       .doc(documentId);
 
-    const snapshot = await docRef.get();
+    await adminDb.runTransaction(
+      async (transaction) => {
+        const snapshot =
+          await transaction.get(docRef);
 
-    if (!snapshot.exists) {
-      return NextResponse.json(
-        { error: "Record not found." },
-        { status: 404 }
-      );
-    }
+        if (!snapshot.exists) {
+          throw new ApiError(
+            "Record not found.",
+            404
+          );
+        }
 
-    // Validate required fields against the combined record
-    const mergedData = {
-      ...snapshot.data(),
-      ...updateData,
-    };
+        const mergedData = {
+          ...snapshot.data(),
+          ...data,
+        };
 
-    for (const key of requiredFields[collection]) {
-      if (
-        mergedData[key] === undefined ||
-        mergedData[key] === null ||
-        mergedData[key] === ""
-      ) {
-        return NextResponse.json(
-          { error: `${key} is required.` },
-          { status: 400 }
+        validateRequiredFields(
+          collection,
+          mergedData
         );
-      }
-    }
 
-    // Update existing Firestore document
-    await docRef.update({
-      ...updateData,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
+        // Replace badge image only when selected
+        if (collection === "badges" && image) {
+          const imageRef = adminDb
+            .collection(COLLECTIONS.BADGE_IMAGES)
+            .doc(documentId);
+
+          transaction.set(imageRef, image);
+        }
+
+        transaction.update(docRef, {
+          ...data,
+          ...(collection === "badges" && image
+            ? { badgeImagePath: documentId }
+            : {}),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+    );
 
     return NextResponse.json({
       success: true,
@@ -180,11 +551,74 @@ export async function PATCH(request: Request) {
       message: "Record updated successfully.",
     });
   } catch (error) {
-    console.error("Update management record error:", error);
+    return handleError(error);
+  }
+}
 
-    return NextResponse.json(
-      { error: "Unable to update record." },
-      { status: 500 }
+// ==================================================
+// DELETE — Delete existing record
+// ==================================================
+
+export async function DELETE(request: Request) {
+  try {
+    await requireAdmin();
+
+    const body: unknown = await request.json();
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      !("collection" in body) ||
+      !isEditableSection(body.collection) ||
+      !("documentId" in body) ||
+      typeof body.documentId !== "string"
+    ) {
+      throw new ApiError("Invalid delete request.");
+    }
+
+    const collection = body.collection;
+    const documentId = body.documentId.trim();
+
+    if (!validDocumentId(documentId)) {
+      throw new ApiError("Invalid document ID.");
+    }
+
+    const docRef = adminDb
+      .collection(collectionMap[collection])
+      .doc(documentId);
+
+    await adminDb.runTransaction(
+      async (transaction) => {
+        const snapshot =
+          await transaction.get(docRef);
+
+        if (!snapshot.exists) {
+          throw new ApiError(
+            "Record not found.",
+            404
+          );
+        }
+
+        transaction.delete(docRef);
+
+        // Delete associated badge image
+        if (collection === "badges") {
+          const imageRef = adminDb
+            .collection(COLLECTIONS.BADGE_IMAGES)
+            .doc(documentId);
+
+          transaction.delete(imageRef);
+        }
+      }
     );
+
+    return NextResponse.json({
+      success: true,
+      id: documentId,
+      message: "Record deleted successfully.",
+    });
+  } catch (error) {
+    return handleError(error);
   }
 }

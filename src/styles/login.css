@@ -365,3 +365,22 @@
 .login-forgot-password a:hover {
   text-decoration: underline;
 }
+
+/* Trash Hunt brand icon */
+
+.login-brand-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  background: #235e49;
+  color: #ffffff;
+  border-radius: 10px;
+}
+
+/* Make the logo visible against the green login panel */
+
+.login-left-panel .login-brand-icon {
+  background: rgba(255, 255, 255, 0.12);
+}

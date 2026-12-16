@@ -8,15 +8,17 @@ type Props = {
   records: DashboardStatistics["difficultyPerformance"];
 };
 
-function getAccuracyTone(
-  accuracy: number | null
-): string {
-  if (accuracy === null) return "empty";
-  if (accuracy >= 80) return "high";
-  if (accuracy >= 60) return "medium";
+const COLORS = [
+  "#56866A",
+  "#D4AC75",
+  "#8FAFC5",
+  "#A89AC5",
+];
 
-  return "low";
-}
+
+// =====================================================
+// HELPERS
+// =====================================================
 
 function getDifficultyOrder(name: string): number {
   const normalized = name.toLowerCase();
@@ -45,13 +47,45 @@ function getDifficultyOrder(name: string): number {
   return 4;
 }
 
+function getGameOrder(name: string): number {
+  const normalized = name.toLowerCase();
+
+  if (normalized.includes("sort")) return 1;
+  if (normalized.includes("match")) return 2;
+
+  return 3;
+}
+
+function getGameColor(
+  name: string,
+  index: number
+): string {
+  const normalized = name.toLowerCase();
+
+  if (normalized.includes("sort")) {
+    return "#56866A";
+  }
+
+  if (normalized.includes("match")) {
+    return "#D4AC75";
+  }
+
+  return COLORS[index % COLORS.length];
+}
+
+// =====================================================
+// DIFFICULTY ANALYSIS
+// =====================================================
+
 export default function DifficultyAnalysis({
   records,
 }: Props) {
   const games = Array.from(
-    new Set(
-      records.map((record) => record.game)
-    )
+    new Set(records.map((record) => record.game))
+  ).sort(
+    (a, b) =>
+      getGameOrder(a) - getGameOrder(b) ||
+      a.localeCompare(b)
   );
 
   const difficulties = Array.from(
@@ -65,8 +99,18 @@ export default function DifficultyAnalysis({
       a.localeCompare(b)
   );
 
+  // Find the lowest recorded accuracy
+  const lowestAccuracy = records
+    .filter((record) => record.accuracy !== null)
+    .sort(
+      (a, b) =>
+        (a.accuracy ?? 0) -
+        (b.accuracy ?? 0)
+    )[0];
+
   return (
-    <section className="da-card da-section">
+    <section className="da-card da-section da-performance-panel">
+      {/* Section header */}
       <div className="da-section-header">
         <div>
           <h2>Difficulty Analysis</h2>
@@ -81,96 +125,153 @@ export default function DifficultyAnalysis({
 
       {records.length > 0 ? (
         <>
-          <div className="da-difficulty-scroll">
-            <table className="da-difficulty-table">
-              <thead>
-                <tr>
-                  <th>Difficulty</th>
+          {/* Game legend */}
+          <div className="da-difficulty-game-legend">
+            {games.map((game, index) => (
+              <span key={game}>
+                <i
+                  style={{
+                    backgroundColor: getGameColor(
+                      game,
+                      index
+                    ),
+                  }}
+                />
 
-                  {games.map((game) => (
-                    <th key={game}>
-                      {game}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
+                {game}
+              </span>
+            ))}
+          </div>
 
-              <tbody>
-                {difficulties.map((difficulty) => (
-                  <tr key={difficulty}>
-                    <td className="da-difficulty-name">
-                      {difficulty}
-                    </td>
+          {/* Difficulty groups */}
+          <div className="da-difficulty-groups">
+            {difficulties.map((difficulty) => (
+              <div
+                className="da-difficulty-group"
+                key={difficulty}
+              >
+                <h3>{difficulty}</h3>
 
-                    {games.map((game) => {
-                      const record = records.find(
-                        (item) =>
-                          item.game === game &&
-                          item.difficulty ===
-                            difficulty
-                      );
+                {games.map((game, index) => {
+                  const record = records.find(
+                    (item) =>
+                      item.game === game &&
+                      item.difficulty === difficulty
+                  );
 
-                      const accuracy =
-                        record?.accuracy ?? null;
+                  const accuracy =
+                    record?.accuracy ?? null;
 
-                      return (
-                        <td key={game}>
+                  const sessions =
+                    record?.sessions ?? 0;
+
+                  const color = getGameColor(
+                    game,
+                    index
+                  );
+
+                  return (
+                    <div
+                      className="da-difficulty-bar-row"
+                      key={game}
+                    >
+                      {/* Game and accuracy */}
+                      <div className="da-difficulty-bar-label">
+                        <span>{game}</span>
+
+                        <strong>
+                          {accuracy === null
+                            ? "—"
+                            : `${accuracy.toFixed(1)}%`}
+                        </strong>
+                      </div>
+
+                      {/* Horizontal bar */}
+                      <div
+                        className="da-difficulty-bar-track"
+                        aria-hidden="true"
+                      >
+                        {accuracy !== null && (
                           <div
-                            className={
-                              `da-difficulty-cell ` +
-                              getAccuracyTone(accuracy)
-                            }
-                          >
-                            <strong>
-                              {accuracy === null
-                                ? "—"
-                                : `${accuracy.toFixed(1)}%`}
-                            </strong>
+                            className="da-difficulty-bar-fill"
+                            style={{
+                              width: `${
+                                Math.max(
+                                  0,
+                                  Math.min(100, accuracy)
+                                )
+                              }%`,
 
-                            <small>
-                              {record
-                                ? `${record.sessions} ${
-                                    record.sessions === 1
-                                      ? "session"
-                                      : "sessions"
-                                  }`
-                                : "No sessions"}
-                            </small>
-                          </div>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                              backgroundColor: color,
+                            }}
+                          />
+                        )}
+                      </div>
+
+                      {/* Session information */}
+                      <div className="da-difficulty-session">
+                        {record ? (
+                          <>
+                            {sessions}{" "}
+                            {sessions === 1
+                              ? "session"
+                              : "sessions"}
+
+                            {sessions === 1 && (
+                              <span className="da-limited-data">
+                                Limited data
+                              </span>
+                            )}
+
+                            {accuracy === null && (
+                              <span>
+                                No valid accuracy
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          "No sessions"
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
           </div>
 
-          <div className="da-difficulty-legend">
-            <span>
-              <i className="high" />
-              ≥80%
-            </span>
+          {/* Dynamic insight */}
+          {lowestAccuracy &&
+            lowestAccuracy.accuracy !== null && (
+              <div className="da-chart-insight warning">
+                <Layers size={17} />
 
-            <span>
-              <i className="medium" />
-              60–79.9%
-            </span>
+                <p>
+                  Lowest recorded accuracy:{" "}
 
-            <span>
-              <i className="low" />
-              &lt;60%
-            </span>
+                  <strong>
+                    {lowestAccuracy.game}
+                  </strong>
 
-            <span>
-              <i className="empty" />
-              No data
-            </span>
-          </div>
+                  {" "}({lowestAccuracy.difficulty}) at{" "}
+
+                  <strong>
+                    {lowestAccuracy.accuracy.toFixed(1)}%
+                  </strong>
+
+                  . Based on{" "}
+                  {lowestAccuracy.sessions}{" "}
+                  {lowestAccuracy.sessions === 1
+                    ? "session"
+                    : "sessions"}
+                  .
+                </p>
+              </div>
+            )}
 
           <p className="da-note">
-            Consider the number of recorded sessions
-            when interpreting accuracy.
+            Consider the number of recorded sessions when
+            interpreting accuracy.
           </p>
         </>
       ) : (

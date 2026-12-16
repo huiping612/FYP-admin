@@ -660,59 +660,383 @@
    LEARNING PERFORMANCE
 ===================================================== */
 
-.da-learning-card {
-  padding: 16px;
-  margin-bottom: 14px;
-  background: #f8faf6;
-  border: 1px solid #e8eee5;
-  border-left: 3px solid #83ab7e;
-  border-radius: 9px;
-}
-
-.da-learning-header {
+.da-learning-legend {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 16px;
+  margin-bottom: 16px;
 }
 
-.da-learning-header strong {
-  color: #255843;
-  font-size: 14px;
-}
-
-.da-learning-header span {
-  color: #8b9c8e;
+.da-learning-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #687d6e;
   font-size: 11px;
 }
 
-.da-improvement {
+.da-first-dot,
+.da-latest-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.da-first-dot {
+  background: #ffffff;
+  border: 2px solid #c49a61;
+}
+
+.da-latest-dot {
+  background: #56866a;
+}
+
+.da-learning-list {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.da-comparison-row {
+  padding: 17px 18px;
+  background: #f8faf6;
+  border: 1px solid #e3ebe0;
+  border-radius: 10px;
+}
+
+.da-comparison-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.da-comparison-header h3 {
+  margin: 0 0 5px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #255843;
+}
+
+.da-comparison-meta {
+  font-size: 11px;
+  color: #748879;
+}
+
+.da-change-badge {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.da-change-badge.positive {
+  color: #477c49;
+  background: #e4efdf;
+}
+
+.da-change-badge.negative {
+  color: #b05e4c;
+  background: #fae9e4;
+}
+
+.da-change-badge.neutral {
+  color: #748278;
+  background: #e9ede7;
+}
+
+
+/* First and latest accuracy values */
+
+.da-comparison-values {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  margin-top: 18px;
+  margin-bottom: 16px;
+}
+
+.da-attempt {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.da-attempt span {
+  font-size: 11px;
+  color: #748879;
+}
+
+.da-attempt strong {
+  font-size: 23px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.da-attempt.first strong {
+  color: #a47c45;
+}
+
+.da-attempt.latest strong {
+  color: #225b46;
+}
+
+.da-comparison-arrow {
+  padding-top: 14px;
+  font-size: 19px;
+  color: #9aa99c;
+}
+
+
+/* Dumbbell chart */
+
+.da-dumbbell {
+  padding: 5px 8px 0;
+}
+
+.da-dumbbell-track {
+  position: relative;
+  height: 6px;
+  background: #e0e8dc;
+  border-radius: 10px;
+}
+
+.da-dumbbell-line {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 10px;
+  background: #79a477;
+}
+
+.da-dumbbell-line.negative {
+  background: #ca8c7c;
+}
+
+.da-dumbbell-line.neutral {
+  background: #adb8ac;
+}
+
+.da-dumbbell-point {
+  position: absolute;
+  top: 50%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.da-dumbbell-point.first {
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  background: transparent;
+  border: 3px solid #c49a61;
+}
+
+.da-dumbbell-point.latest {
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  background: #56866a;
+  border: 2px solid #ffffff;
+}
+
+.da-dumbbell-scale {
   display: flex;
   justify-content: space-between;
+  margin-top: 12px;
+  color: #819183;
+  font-size: 10px;
+}
+
+
+/* =====================================================
+   DIFFICULTY ANALYSIS
+===================================================== */
+
+.da-difficulty-game-legend {
+  display: flex;
   align-items: center;
-  padding-top: 12px;
-  border-top: 1px solid #e2eae0;
+  flex-wrap: wrap;
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.da-difficulty-game-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #687d6e;
+  font-size: 11px;
+}
+
+.da-difficulty-game-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.da-difficulty-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+
+.da-difficulty-group {
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e5ebe2;
+}
+
+.da-difficulty-group:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.da-difficulty-group h3 {
+  margin: 0 0 14px;
+  color: #255843;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+
+/* Horizontal bars */
+
+.da-difficulty-bar-row {
+  margin-bottom: 14px;
+}
+
+.da-difficulty-bar-row:last-child {
+  margin-bottom: 0;
+}
+
+.da-difficulty-bar-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+
+.da-difficulty-bar-label span {
   font-size: 12px;
-  color: #748b78;
+  color: #607769;
 }
 
-.da-improvement strong {
+.da-difficulty-bar-label strong {
   font-size: 15px;
+  font-weight: 600;
+  color: #225b46;
 }
 
-.da-improvement strong.positive {
-  padding: 5px 10px;
-  background: #e6f0df;
-  border-radius: 6px;
-  color: #477c49;
+.da-difficulty-bar-track {
+  height: 9px;
+  background: #e9ede6;
+  border-radius: 5px;
+  overflow: hidden;
 }
 
-.da-improvement strong.negative {
-  padding: 5px 10px;
-  background: #f8ebe5;
-  border-radius: 6px;
-  color: #ae6651;
+.da-difficulty-bar-fill {
+  height: 100%;
+  border-radius: 5px;
+  transition: width 0.4s ease;
+}
+
+.da-difficulty-session {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  color: #748879;
+  font-size: 11px;
+}
+
+.da-limited-data {
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: #98723e;
+  background: #f5eddd;
+  font-size: 10px;
+}
+
+/* =====================================================
+   CHART INSIGHTS
+===================================================== */
+
+.da-chart-insight {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 12px 14px;
+  color: #48734f;
+  background: #edf4e9;
+  border: 1px solid #e0ebdb;
+  border-radius: 8px;
+}
+
+.da-chart-insight svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.da-chart-insight p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.da-chart-insight strong {
+  font-weight: 600;
+}
+
+.da-chart-insight.warning {
+  color: #94703f;
+  background: #faf5e9;
+  border-color: #eee5cf;
+}
+
+
+/* =====================================================
+   RESPONSIVE CHARTS
+===================================================== */
+
+@media (max-width: 600px) {
+  .da-comparison-row {
+    padding: 14px;
+  }
+
+  .da-comparison-values {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .da-attempt strong {
+    font-size: 20px;
+  }
+
+  .da-change-badge {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .da-learning-legend {
+    justify-content: flex-start;
+  }
+
+  .da-difficulty-bar-label strong {
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .da-difficulty-bar-fill {
+    transition: none;
+  }
 }
 
 /* =====================================================
@@ -1064,6 +1388,200 @@
   }
 
   .da-achievement-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* =====================================================
+   DASHBOARD CARD ALIGNMENT
+===================================================== */
+
+.da-grid {
+  align-items: stretch;
+}
+
+.da-grid > .da-section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.da-grid > .da-section > .da-section-header {
+  flex-shrink: 0;
+}
+
+
+/* =====================================================
+   LEARNING PERFORMANCE & DIFFICULTY ALIGNMENT
+===================================================== */
+
+.da-performance-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.da-performance-panel .da-learning-list,
+.da-performance-panel .da-difficulty-groups {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.da-performance-panel .da-comparison-row,
+.da-performance-panel .da-difficulty-group {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.da-performance-panel .da-chart-insight {
+  margin-top: auto;
+  flex-shrink: 0;
+}
+
+.da-performance-panel > .da-note {
+  margin-top: 14px;
+  flex-shrink: 0;
+}
+
+
+/* =====================================================
+   PLAYER ACHIEVEMENTS ALIGNMENT
+===================================================== */
+
+.da-achievements-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.da-achievements-panel .da-achievement-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 14px;
+}
+
+.da-achievements-panel .da-achievement {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 20px;
+}
+
+.da-achievements-panel .da-achievement > span {
+  margin-top: 15px;
+  margin-bottom: 10px;
+}
+
+.da-achievements-panel .da-achievement small {
+  margin-top: 8px;
+}
+
+
+/* =====================================================
+   SCANNER CONFIDENCE ALIGNMENT
+===================================================== */
+
+.da-confidence-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.da-confidence-panel .da-confidence-display {
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 25px 20px;
+  margin-bottom: 0;
+}
+
+.da-confidence-breakdown {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 20px;
+  padding: 24px 0;
+}
+
+.da-confidence-breakdown .da-bar-row {
+  margin: 0;
+}
+
+.da-confidence-breakdown .da-bar-track {
+  height: 10px;
+}
+
+.da-confidence-footer {
+  flex-shrink: 0;
+  padding: 14px 16px;
+  background: #f8faf6;
+  border: 1px solid #e5ebe2;
+  border-radius: 8px;
+}
+
+.da-confidence-footer .da-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.da-confidence-footer .da-note + .da-note {
+  margin-top: 8px;
+}
+
+
+/* =====================================================
+   ALIGNMENT SPACING
+===================================================== */
+
+.da-performance-panel .da-learning-list,
+.da-performance-panel .da-difficulty-groups {
+  margin-bottom: 18px;
+}
+
+.da-grid > .da-section > .da-chart-legend {
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+
+/* =====================================================
+   RESPONSIVE ALIGNMENT
+===================================================== */
+
+@media (max-width: 1000px) {
+  .da-achievements-panel .da-achievement-grid {
+    flex: initial;
+  }
+
+  .da-confidence-breakdown {
+    flex: initial;
+    justify-content: flex-start;
+  }
+
+  .da-performance-panel .da-learning-list,
+  .da-performance-panel .da-difficulty-groups {
+    flex: initial;
+  }
+}
+
+@media (max-width: 600px) {
+  .da-achievements-panel .da-achievement {
+    padding: 15px;
+  }
+
+  .da-confidence-breakdown {
+    padding: 20px 0;
+    gap: 20px;
+  }
+}
+
+@media (max-width: 380px) {
+  .da-achievements-panel .da-achievement-grid {
     grid-template-columns: 1fr;
   }
 }
