@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 
 import { getCurrentAdmin } from "@/lib/requireAdmin";
-import AdministratorManagementClient from "@/components/admin/administratorManagementClient";
+import AdministratorManagementClient from "@/components/admin/administrators/administratorManagementClient";
 
 async function AdministratorsContent() {
   await connection();

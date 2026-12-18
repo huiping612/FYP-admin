@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Trash2, LoaderCircle } from "lucide-react";
 
 import type { EditableSection } from "@/config/collections";
-import { managementApi } from "@/lib/managementApi";
+import { managementApi } from "@/services/managementApi";
 
 type Props = {
   collection: EditableSection;

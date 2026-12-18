@@ -1,32 +1,34 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { X, Plus, LoaderCircle } from "lucide-react";
+import { X, Save, LoaderCircle } from "lucide-react";
 
 import type { EditableSection } from "@/config/collections";
-import { SECTION_TITLES } from "@/config/managementConfig";
-import { managementApi } from "@/lib/managementApi";
-import { prepareData } from "@/utils/recordUtils";
+import { FIELD_CONFIGS, SECTION_TITLES,} from "@/config/managementConfig";
+import { managementApi } from "@/services/managementApi";
+import { prepareData, recordToValues } from "@/utils/recordUtils";
 import { readFileAsBase64, validateBadgeImage } from "@/utils/badgeImageUtils";
 import RecordFormFields from "./recordFormFields";
 
 type Props = {
   section: EditableSection;
+  record: Record<string, unknown>;
   onClose: () => void;
-  onCreated: () => void;
+  onSaved: () => void;
 };
 
-export default function AddRecordModal({
+export default function EditRecordModal({
   section,
+  record,
   onClose,
-  onCreated,
+  onSaved,
 }: Props) {
-  const [values, setValues] = useState<Record<string, string>>({
-    status: "active",
-    isRecyclable: "true",
-  });
+  const documentId = String(record.id ?? "");
 
-  const [documentId, setDocumentId] = useState("");
+  const [values, setValues] = useState<Record<string, string>>(
+    () => recordToValues(section, record)
+  );
+
   const [badgeImage, setBadgeImage] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -45,29 +47,36 @@ export default function AddRecordModal({
     try {
       const data = prepareData(section, values);
 
+      // Preserve existing behavior: clearing an optional
+      // field saves an empty string to Firestore.
+      for (const field of FIELD_CONFIGS[section]) {
+        if (
+          !field.required &&
+          (values[field.key] ?? "").trim() === ""
+        ) {
+          data[field.key] = "";
+        }
+      }
+
       let imageBase64: string | undefined;
       let imageContentType: string | undefined;
 
-      if (section === "badges") {
-        if (!badgeImage) {
-          throw new Error("Please select a badge image.");
-        }
-
+      if (section === "badges" && badgeImage) {
         validateBadgeImage(badgeImage);
         imageBase64 = await readFileAsBase64(badgeImage);
         imageContentType = badgeImage.type;
       }
 
-      await managementApi.create({
+      await managementApi.update({
         collection: section,
-        documentId: documentId.trim(),
+        documentId,
         data,
-        ...(section === "badges"
+        ...(imageBase64
           ? { imageBase64, imageContentType }
           : {}),
       });
 
-      onCreated();
+      onSaved();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong."
@@ -83,17 +92,17 @@ export default function AddRecordModal({
         className="th-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="add-record-title"
+        aria-labelledby="edit-record-title"
       >
         <div className="th-modal-header">
           <div>
             <div className="th-modal-kicker">
               TRASH HUNT MANAGEMENT
             </div>
-            <h2 id="add-record-title">
-              Add New {SECTION_TITLES[section]}
+            <h2 id="edit-record-title">
+              Edit {SECTION_TITLES[section]}
             </h2>
-            <p>Enter the information below.</p>
+            <p>Update the information below.</p>
           </div>
 
           <button
@@ -110,59 +119,42 @@ export default function AddRecordModal({
         <form onSubmit={handleSubmit}>
           <div className="th-modal-body">
             <div className="th-form-group">
-              <label htmlFor="add-document-id">
-                Document ID
-                {section === "wasteCategories" && (
-                  <span className="th-required"> *</span>
-                )}
-              </label>
-              <input
-                id="add-document-id"
-                value={documentId}
-                onChange={(e) => setDocumentId(e.target.value)}
-                placeholder={
-                  section === "wasteCategories"
-                    ? "e.g. category_11"
-                    : "Leave blank for automatic ID"
-                }
-                required={section === "wasteCategories"}
-                pattern="[a-zA-Z0-9_-]+"
-                maxLength={120}
-              />
+              <label>Document ID</label>
+              <input value={documentId} disabled />
+              <small>Document ID cannot be changed.</small>
             </div>
 
             <RecordFormFields
               section={section}
               values={values}
               onChange={updateValue}
-              prefix="add"
+              prefix="edit"
             />
 
             {section === "badges" && (
               <div className="th-form-group">
-                <label htmlFor="add-badge-image">
-                  Badge Image <span className="th-required">*</span>
+                <label htmlFor="edit-badge-image">
+                  Replace Badge Image
                 </label>
                 <input
-                  id="add-badge-image"
+                  id="edit-badge-image"
                   type="file"
                   accept="image/png,image/jpeg"
-                  required
                   onChange={(e) =>
                     setBadgeImage(e.target.files?.[0] ?? null)
                   }
                 />
-                {badgeImage && (
-                  <small>Selected: {badgeImage.name}</small>
-                )}
-                <small>PNG/JPG, maximum 700 KB.</small>
+                <small>
+                  Optional. Leave empty to keep the existing image.
+                  Maximum 700 KB.
+                </small>
               </div>
             )}
 
             <div className="th-form-group">
-              <label htmlFor="add-status">Status</label>
+              <label htmlFor="edit-status">Status</label>
               <select
-                id="add-status"
+                id="edit-status"
                 value={values.status ?? "active"}
                 onChange={(e) =>
                   updateValue("status", e.target.value)
@@ -197,9 +189,9 @@ export default function AddRecordModal({
               {saving ? (
                 <LoaderCircle size={17} className="th-spin" />
               ) : (
-                <Plus size={17} />
+                <Save size={17} />
               )}
-              {saving ? "Creating..." : "Create Record"}
+              {saving ? "Saving..." : "Save Changes"}
             </button>
           </div>
         </form>

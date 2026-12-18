@@ -11,7 +11,7 @@ import { serializeFirestoreValue } from "@/utils/recordUtils";
 
 import ManagementClient, {
   type Dataset,
-} from "@/components/admin/managementClient";
+} from "@/components/admin/management/managementClient";
 
 async function ManagementData() {
   await connection();

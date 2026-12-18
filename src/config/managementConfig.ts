@@ -136,6 +136,13 @@ export const FIELD_CONFIGS: Record<
       type: "number",
       required: true,
     },
+    {
+      key: "description",
+      label: "Description",
+      type: "textarea",
+      placeholder: "Enter the description for this badge.",
+      required: false,
+    },
   ],
 
   educationModules: [
