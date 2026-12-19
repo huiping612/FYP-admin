@@ -3,6 +3,7 @@ export const COLLECTIONS = {
   BADGES: "badges",
   BADGE_IMAGES: "badgeImages",
   EDUCATION_MODULES: "educationModules",
+  QUIZ_QUESTIONS: "quizQuestions",
   LEVELS: "levels",
   WASTE_CATEGORIES: "wasteCategories",
   GAME_SESSIONS: "gameSessions",
@@ -10,33 +11,28 @@ export const COLLECTIONS = {
   USER_STREAKS: "userStreaks",
 } as const;
 
-
 export const MANAGEMENT_COLLECTIONS = [
   COLLECTIONS.USERS,
   COLLECTIONS.BADGES,
   COLLECTIONS.EDUCATION_MODULES,
+  COLLECTIONS.QUIZ_QUESTIONS,
   COLLECTIONS.LEVELS,
   COLLECTIONS.WASTE_CATEGORIES,
 ] as const;
 
+export const EDITABLE_COLLECTIONS = [
+  COLLECTIONS.BADGES,
+  COLLECTIONS.EDUCATION_MODULES,
+  COLLECTIONS.QUIZ_QUESTIONS,
+  COLLECTIONS.LEVELS,
+  COLLECTIONS.WASTE_CATEGORIES,
+] as const;
 
 export type EditableSection =
-  | "badges"
-  | "educationModules"
-  | "levels"
-  | "wasteCategories";
+  (typeof EDITABLE_COLLECTIONS)[number];
 
-
-export type ManagementSection = EditableSection | "users";
-
-
-export const EDITABLE_COLLECTIONS: EditableSection[] = [
-  "badges",
-  "educationModules",
-  "levels",
-  "wasteCategories",
-];
-
+export type ManagementSection =
+  (typeof MANAGEMENT_COLLECTIONS)[number];
 
 export function isEditableSection(
   value: unknown

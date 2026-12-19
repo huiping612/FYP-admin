@@ -7,6 +7,7 @@ import {
   Users,
   Award,
   Clapperboard,
+  ClipboardList,
   Gamepad2,
   Recycle,
   Search,
@@ -59,6 +60,7 @@ const sections = [
   { id: "users", icon: Users },
   { id: "badges", icon: Award },
   { id: "educationModules", icon: Clapperboard },
+  { id: "quizQuestions", icon: ClipboardList },
   { id: "levels", icon: Gamepad2 },
   { id: "wasteCategories", icon: Recycle },
 ] as const;

@@ -3,7 +3,7 @@
 import { X, Pencil, Trash2 } from "lucide-react";
 import type { ManagementSection } from "@/config/collections";
 import { FIELD_CONFIGS, SECTION_TITLES } from "@/config/managementConfig";
-import { displayValue } from "@/utils/recordUtils";
+import { displayValue, getCellValue, getStatus } from "@/utils/recordUtils";
 
 type Props = {
   section: ManagementSection;
@@ -95,14 +95,26 @@ export default function ViewRecordModal({
           {fields.map(({ key, label }) => (
             <div className="th-detail-item" key={key}>
               <span>{label}</span>
-              <strong>{displayValue(record[key])}</strong>
+
+              <strong>
+                {section === "quizQuestions"
+                  ? getCellValue(record, key)
+                  : displayValue(record[key])}
+              </strong>
             </div>
           ))}
 
           {section !== "users" && (
             <div className="th-detail-item">
               <span>Status</span>
-              <strong>{displayValue(record.status)}</strong>
+
+              <strong>
+                {getStatus(record) === "active"
+                  ? "Active"
+                  : getStatus(record) === "inactive"
+                    ? "Inactive"
+                    : "Not specified"}
+              </strong>
             </div>
           )}
         </div>

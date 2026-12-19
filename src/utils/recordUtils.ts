@@ -1,5 +1,12 @@
-import type {EditableSection, ManagementSection,} from "@/config/collections";
-import {FIELD_CONFIGS,} from "@/config/managementConfig";
+import type {
+  EditableSection,
+  ManagementSection,
+} from "@/config/collections";
+
+import {
+  FIELD_CONFIGS,
+  QUIZ_OPTION_KEYS,
+} from "@/config/managementConfig";
 
 export function displayValue(value: unknown): string {
   if (value === undefined || value === null || value === "") {
@@ -34,6 +41,42 @@ export function getField(
   return "—";
 }
 
+function getQuizOption(
+  record: Record<string, unknown>,
+  index: number
+): string {
+  const options = record.options;
+
+  if (
+    !Array.isArray(options) ||
+    typeof options[index] !== "string"
+  ) {
+    return "";
+  }
+
+  return options[index];
+}
+
+function getQuizCorrectAnswer(
+  record: Record<string, unknown>
+): string {
+  const index = record.correctAnswerIndex;
+
+  if (
+    typeof index !== "number" ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index > 2
+  ) {
+    return "—";
+  }
+
+  const option = getQuizOption(record, index);
+  const letter = ["A", "B", "C"][index];
+
+  return option ? `${letter}. ${option}` : "—";
+}
+
 export function getCellValue(
   record: Record<string, unknown>,
   key: string
@@ -58,6 +101,21 @@ export function getCellValue(
         "target",
         "targetScore"
       );
+
+    case "question":
+      return getField(record, "question", "questionText");
+
+    case "correctAnswerIndex":
+      return getQuizCorrectAnswer(record);
+
+    case "optionA":
+      return displayValue(getQuizOption(record, 0));
+
+    case "optionB":
+      return displayValue(getQuizOption(record, 1));
+
+    case "optionC":
+      return displayValue(getQuizOption(record, 2));
 
     case "levelName":
       return getField(record, "levelName", "name");
@@ -103,6 +161,7 @@ export function getRecordName(
   const keys: Record<EditableSection, string> = {
     badges: "badgeName",
     educationModules: "videoName",
+    quizQuestions: "question",
     levels: "levelName",
     wasteCategories: "categoryName",
   };
@@ -110,11 +169,60 @@ export function getRecordName(
   return getCellValue(record, keys[section]);
 }
 
+function prepareQuizData(
+  values: Record<string, string>
+) {
+  const question = (values.question ?? "").trim();
+
+  const options = QUIZ_OPTION_KEYS.map(
+    (key) => (values[key] ?? "").trim()
+  );
+
+  const explanation = (values.explanation ?? "").trim();
+
+  if (!question) {
+    throw new Error("Question is required.");
+  }
+
+  if (options.some((option) => !option)) {
+    throw new Error("All three answer options are required.");
+  }
+
+  const uniqueOptions = new Set(
+    options.map((option) => option.toLowerCase())
+  );
+
+  if (uniqueOptions.size !== 3) {
+    throw new Error("Answer options must be different.");
+  }
+
+  const answer = values.correctAnswerIndex ?? "";
+
+  if (!["0", "1", "2"].includes(answer)) {
+    throw new Error("Please select the correct answer.");
+  }
+
+  return {
+    question,
+    options,
+    correctAnswerIndex: Number(answer),
+    explanation,
+    isActive: (values.status ?? "active") === "active",
+  };
+}
+
 export function prepareData(
   section: EditableSection,
   values: Record<string, string>
-): Record<string, string | number | boolean> {
-  const data: Record<string, string | number | boolean> = {
+): Record<string, string | number | boolean | string[]> {
+  if (section === "quizQuestions") {
+    return prepareQuizData(values);
+  }
+
+  const data: Record<
+    string,
+    string | number | boolean | string[]
+  > = {
     status: values.status || "active",
   };
 
@@ -131,7 +239,10 @@ export function prepareData(
     if (field.type === "number") {
       const numberValue = Number(value);
 
-      if (!Number.isInteger(numberValue) || numberValue < 0) {
+      if (
+        !Number.isSafeInteger(numberValue) ||
+        numberValue < 0
+      ) {
         throw new Error(
           `${field.label} must be a non-negative whole number.`
         );
@@ -154,6 +265,24 @@ export function recordToValues(
   section: EditableSection,
   record: Record<string, unknown>
 ): Record<string, string> {
+  if (section === "quizQuestions") {
+    return {
+      question: String(
+        record.question ?? record.questionText ?? ""
+      ),
+      optionA: getQuizOption(record, 0),
+      optionB: getQuizOption(record, 1),
+      optionC: getQuizOption(record, 2),
+      correctAnswerIndex: String(
+        record.correctAnswerIndex ?? ""
+      ),
+      explanation: String(record.explanation ?? ""),
+      status: record.isActive === true
+        ? "active"
+        : "inactive",
+    };
+  }
+
   const values: Record<string, string> = {
     status: String(record.status ?? "active"),
   };

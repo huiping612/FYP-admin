@@ -118,12 +118,6 @@ export default function EditRecordModal({
 
         <form onSubmit={handleSubmit}>
           <div className="th-modal-body">
-            <div className="th-form-group">
-              <label>Document ID</label>
-              <input value={documentId} disabled />
-              <small>Document ID cannot be changed.</small>
-            </div>
-
             <RecordFormFields
               section={section}
               values={values}

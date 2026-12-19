@@ -46,12 +46,26 @@ export const STATUS_OPTIONS = [
   { label: "Inactive", value: "inactive" },
 ];
 
+export const QUIZ_OPTION_KEYS = [
+  "optionA",
+  "optionB",
+  "optionC",
+] as const;
+
+export const QUIZ_ANSWER_OPTIONS = [
+  { label: "Select correct answer", value: "" },
+  { label: "Option A", value: "0" },
+  { label: "Option B", value: "1" },
+  { label: "Option C", value: "2" },
+];
+
 export const SECTION_TITLES: Record<
   EditableSection,
   string
 > = {
   badges: "Badge",
   educationModules: "Education Content",
+  quizQuestions: "Quiz Questions",
   levels: "Player Level",
   wasteCategories: "Waste Category",
 };
@@ -68,6 +82,9 @@ export const SECTION_INFO: Record<
   },
   educationModules: {
     label: "Education Content",
+  },
+  quizQuestions: {
+    label: "Quiz Questions",
   },
   levels: {
     label: "Player Levels",
@@ -97,9 +114,17 @@ export const COLUMN_MAP: Record<
   ],
   educationModules: [
     { label: "Record", key: "id" },
-    { label: "Name", key: "videoName" },
+    { label: "Video Name", key: "videoName" },
     { label: "URL", key: "youtubeUrl" },
     { label: "Duration", key: "videoDuration" },
+    { label: "Status", key: "status" },
+    { label: "Actions", key: "actions" },
+  ],
+
+  quizQuestions: [
+    { label: "Record", key: "id" },
+    { label: "Question", key: "question" },
+    { label: "Correct Answer", key: "correctAnswerIndex" },
     { label: "Status", key: "status" },
     { label: "Actions", key: "actions" },
   ],
@@ -170,6 +195,50 @@ export const FIELD_CONFIGS: Record<
       label: "Video Duration",
       type: "text",
       placeholder: "e.g. 3:45",
+    },
+  ],
+
+    quizQuestions: [
+    {
+      key: "question",
+      label: "Question",
+      type: "textarea",
+      required: true,
+      placeholder: "Enter the quiz question.",
+    },
+    {
+      key: "optionA",
+      label: "Option A",
+      type: "text",
+      required: true,
+      placeholder: "Enter the first answer option.",
+    },
+    {
+      key: "optionB",
+      label: "Option B",
+      type: "text",
+      required: true,
+      placeholder: "Enter the second answer option.",
+    },
+    {
+      key: "optionC",
+      label: "Option C",
+      type: "text",
+      required: true,
+      placeholder: "Enter the third answer option.",
+    },
+    {
+      key: "correctAnswerIndex",
+      label: "Correct Answer",
+      type: "select",
+      required: true,
+      options: QUIZ_ANSWER_OPTIONS,
+    },
+    {
+      key: "explanation",
+      label: "Explanation",
+      type: "textarea",
+      placeholder: "Explain why the answer is correct.",
     },
   ],
 
@@ -247,6 +316,13 @@ export const ALLOWED_FIELDS: Record<
     "videoDuration",
     "status",
   ],
+  quizQuestions: [
+    "question",
+    "options",
+    "correctAnswerIndex",
+    "explanation",
+    "isActive",
+  ],
   levels: [
     "levelName",
     "level",
@@ -269,6 +345,7 @@ export const REQUIRED_FIELDS: Record<
 > = {
   badges: ["badgeName", "requiredScore"],
   educationModules: ["videoName", "youtubeUrl"],
+  quizQuestions: ["question", "options", "correctAnswerIndex", "isActive"],
   levels: ["levelName", "level", "requiredXP"],
   wasteCategories: ["categoryName", "isRecyclable"],
 };
@@ -277,4 +354,5 @@ export const NUMERIC_FIELDS = new Set([
   "requiredScore",
   "requiredXP",
   "level",
+  "correctAnswerIndex"
 ]);

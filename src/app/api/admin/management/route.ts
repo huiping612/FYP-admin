@@ -23,7 +23,11 @@ import {
 
 type Collection = EditableSection;
 
-type RecordData = Record<string, string | number | boolean>;
+type RecordData = Record<
+  string,
+  string | number | boolean | string[]
+>;
+
 
 type RequestBody = {
   collection: Collection;
@@ -36,6 +40,7 @@ type RequestBody = {
 const collectionMap: Record<Collection, string> = {
   badges: COLLECTIONS.BADGES,
   educationModules: COLLECTIONS.EDUCATION_MODULES,
+  quizQuestions: COLLECTIONS.QUIZ_QUESTIONS,
   levels: COLLECTIONS.LEVELS,
   wasteCategories: COLLECTIONS.WASTE_CATEGORIES,
 };
@@ -166,6 +171,39 @@ function validateData(
       continue;
     }
 
+    // Validate quiz answer options
+    if (key === "options") {
+      if (
+        !Array.isArray(value) ||
+        value.length !== 3 ||
+        !value.every(
+          (option): option is string =>
+            typeof option === "string" &&
+            option.trim().length > 0 &&
+            option.trim().length <= 2000
+        )
+      ) {
+        throw new ApiError(
+          "Exactly three valid answer options are required."
+        );
+      }
+
+      const options = value.map((option) => option.trim());
+
+      const uniqueOptions = new Set(
+        options.map((option) => option.toLowerCase())
+      );
+
+      if (uniqueOptions.size !== 3) {
+        throw new ApiError(
+          "Answer options must be different."
+        );
+      }
+
+      data[key] = options;
+      continue;
+    }
+
     // Validate numeric fields
     if (NUMERIC_FIELDS.has(key)) {
       if (
@@ -178,15 +216,27 @@ function validateData(
         );
       }
 
+      if (
+        key === "correctAnswerIndex" &&
+        value > 2
+      ) {
+        throw new ApiError(
+          "Correct answer must be Option A, B or C."
+        );
+      }
+
       data[key] = value;
       continue;
     }
 
     // Validate Boolean fields
-    if (key === "isRecyclable") {
+    if (
+      key === "isRecyclable" ||
+      key === "isActive"
+    ) {
       if (typeof value !== "boolean") {
         throw new ApiError(
-          "Invalid recyclable value."
+          `Invalid Boolean value for ${key}.`
         );
       }
 
@@ -402,7 +452,11 @@ export async function POST(request: Request) {
 
     const recordData = {
       ...data,
-      status: data.status ?? "active",
+
+      ...(collection !== "quizQuestions"
+        ? { status: data.status ?? "active" }
+        : {}),
+
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     };
@@ -521,9 +575,19 @@ export async function PATCH(request: Request) {
           ...data,
         };
 
-        validateRequiredFields(
+        const validatedMergedData = validateData(
           collection,
           mergedData
+        );
+
+        validateRequiredFields(
+          collection,
+          validatedMergedData
+        );
+
+        validateSpecialFields(
+          collection,
+          validatedMergedData
         );
 
         // Replace badge image only when selected
