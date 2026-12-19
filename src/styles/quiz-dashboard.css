@@ -1,0 +1,156 @@
+/* =====================================================
+   QUIZ ANALYTICS LAYOUT
+   ===================================================== */
+
+.da-grid.da-quiz-analytics-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.da-quiz-analytics-grid > .da-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* =====================================================
+   QUIZ PERFORMANCE
+   ===================================================== */
+
+.da-quiz-kpi-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 12px;
+}
+
+.da-quiz-kpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 125px;
+  padding: 17px;
+  border: 1px solid #e5ebe1;
+  border-radius: 9px;
+  background: #f4f7f1;
+}
+
+.da-quiz-kpi > span {
+  margin-bottom: 10px;
+  color: #758b77;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.da-quiz-kpi > strong {
+  color: #255b46;
+  font-size: 27px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.da-quiz-kpi > small {
+  margin-top: 8px;
+  color: #758b77;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* =====================================================
+   MOST MISSED QUESTIONS
+   ===================================================== */
+
+.da-quiz-missed-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.da-quiz-missed-item {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.da-quiz-missed-item:not(:last-child) {
+  padding-bottom: 18px;
+  border-bottom: 1px solid #e9eee6;
+}
+
+.da-quiz-missed-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.da-quiz-missed-heading > span {
+  min-width: 0;
+  color: #315747;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.da-quiz-missed-heading > strong {
+  flex-shrink: 0;
+  color: #a77b47;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.da-quiz-missed-item .da-bar-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e9ece6;
+}
+
+.da-quiz-missed-item .da-bar-fill.orange {
+  height: 100%;
+  border-radius: inherit;
+  background: #d4ac75;
+}
+
+.da-quiz-missed-item > small {
+  color: #758b77;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.da-quiz-missed-panel > .da-quiz-missed-note {
+  flex-shrink: 0;
+  margin-top: 20px;
+}
+
+.da-quiz-missed-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+
+/* =====================================================
+   RESPONSIVE LAYOUT
+   ===================================================== */
+
+@media (max-width: 1100px) {
+  .da-grid.da-quiz-analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .da-quiz-kpi {
+    min-height: 108px;
+    padding: 12px;
+  }
+
+  .da-quiz-kpi > strong {
+    font-size: 23px;
+  }
+}

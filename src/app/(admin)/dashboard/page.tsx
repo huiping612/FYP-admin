@@ -19,14 +19,15 @@ import PlayerEngagement from "@/components/admin/dashboard/playerEngagement";
 import DailyEngagement from "@/components/admin/dashboard/dailyEngagement";
 import GamePopularity from "@/components/admin/dashboard/gamePopularity";
 import GamePerformance from "@/components/admin/dashboard/gamePerformance";
-import LearningPerformance from "@/components/admin/dashboard/learningPerformance";
-import DifficultyAnalysis from "@/components/admin/dashboard/difficultyAnalysis";
+import QuizPerformance from "@/components/admin/dashboard/quizPerformance";
+import QuizQuestionsAnalysis from "@/components/admin/dashboard/quizQuestionsAnalysis";
 import LevelDistribution from "@/components/admin/dashboard/levelDistribution";
 import PlayerAchievements from "@/components/admin/dashboard/playerAchievements";
 import ScannerCategories from "@/components/admin/dashboard/scannerCategories";
 import ScannerConfidence from "@/components/admin/dashboard/scannerConfidence";
 
 import "@/styles/dashboard.css";
+import "@/styles/quiz-dashboard.css";
 
 type PageProps = {
   searchParams: Promise<{
@@ -34,7 +35,6 @@ type PageProps = {
   }>;
 };
 
-// Verify administrator access and retrieve dashboard statistics.
 async function DashboardData({
   searchParams,
 }: PageProps) {
@@ -49,7 +49,8 @@ async function DashboardData({
   const params = await searchParams;
 
   const period: DashboardPeriod =
-    params.period === "7" || params.period === "30"
+    params.period === "7" ||
+    params.period === "30"
       ? params.period
       : "all";
 
@@ -60,7 +61,10 @@ async function DashboardData({
   try {
     data = await getDashboardStatistics(period);
   } catch (error) {
-    console.error("Dashboard loading failed:", error);
+    console.error(
+      "Dashboard loading failed:",
+      error
+    );
 
     return (
       <div className="da-error">
@@ -86,11 +90,13 @@ async function DashboardData({
     <div className="da-dashboard">
       <DashboardHeader period={period} />
 
+      {/* Overview statistics */}
       <DashboardStats
         overview={data.overview}
         periodLabel={periodLabel}
       />
 
+      {/* Player engagement */}
       <PlayerEngagement
         overview={data.overview}
         periodLabel={periodLabel}
@@ -108,18 +114,19 @@ async function DashboardData({
         />
       </div>
 
+      {/* Game performance */}
       <GamePerformance
         records={data.gamePerformance}
       />
 
-      {/* Learning analytics */}
-      <div className="da-grid">
-        <LearningPerformance
-          records={data.learningPerformance}
+      {/* Quiz analytics */}
+      <div className="da-grid da-quiz-analytics-grid">
+        <QuizPerformance
+          statistics={data.quizPerformance}
         />
 
-        <DifficultyAnalysis
-          records={data.difficultyPerformance}
+        <QuizQuestionsAnalysis
+          statistics={data.quizPerformance}
         />
       </div>
 
@@ -148,6 +155,7 @@ async function DashboardData({
         />
       </div>
 
+      {/* Data information */}
       <div className="da-data-note">
         <span className="da-live-dot" />
 

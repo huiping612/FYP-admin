@@ -1,9 +1,19 @@
 "use client";
 
 import { X, Pencil, Trash2 } from "lucide-react";
+
 import type { ManagementSection } from "@/config/collections";
-import { FIELD_CONFIGS, SECTION_TITLES } from "@/config/managementConfig";
-import { displayValue, getCellValue, getStatus } from "@/utils/recordUtils";
+
+import {
+  FIELD_CONFIGS,
+  SECTION_TITLES,
+} from "@/config/managementConfig";
+
+import {
+  displayValue,
+  getCellValue,
+  getStatus,
+} from "@/utils/recordUtils";
 
 type Props = {
   section: ManagementSection;
@@ -13,6 +23,14 @@ type Props = {
   onDelete: () => void;
 };
 
+function formatLabel(key: string): string {
+  const label = key
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/_/g, " ");
+
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
 export default function ViewRecordModal({
   section,
   record,
@@ -20,46 +38,67 @@ export default function ViewRecordModal({
   onEdit,
   onDelete,
 }: Props) {
-  const id = String(record.id ?? "");
+  const documentId = String(record.id ?? "");
+  const isUser = section === "users";
+  const status = getStatus(record);
 
-  const fields =
-    section === "users"
-      ? Object.keys(record)
-          .filter((key) => key !== "id")
-          .filter(
-            (key) =>
-              !/password|token|secret|credential|session/i.test(key)
-          )
-          .map((key) => ({ key, label: key }))
-      : FIELD_CONFIGS[section].map(({ key, label }) => ({
+  const title = isUser
+    ? "User Details"
+    : `${SECTION_TITLES[section]} Details`;
+
+  const statusLabel =
+    status === "active"
+      ? "Active"
+      : status === "inactive"
+        ? "Inactive"
+        : "Not specified";
+
+  const fields = isUser
+    ? Object.keys(record)
+        .filter((key) => key !== "id")
+        .filter(
+          (key) =>
+            !/password|token|secret|credential|session/i.test(key)
+        )
+        .map((key) => ({
           key,
-          label,
-        }));
+          label: formatLabel(key),
+          fullWidth: displayValue(record[key]).length > 80,
+        }))
+    : FIELD_CONFIGS[section].map((field) => ({
+        key: field.key,
+        label: field.label,
+        fullWidth:
+          field.type === "textarea" ||
+          field.key === "youtubeUrl",
+      }));
 
   const imageUrl =
-    section === "badges"
-      ? `/api/admin/management/badge-image?badgeId=${encodeURIComponent(id)}`
-      : "";
+    `/api/admin/management/badge-image?badgeId=${encodeURIComponent(
+      documentId
+    )}`;
 
   return (
     <div className="th-modal-overlay">
-      <div
-        className="th-modal"
+      <section
+        className="th-modal th-record-dialog th-view-record-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="view-record-title"
       >
-        <div className="th-modal-header">
-          <div>
-            <div className="th-modal-kicker">
-              TRASH HUNT MANAGEMENT
-            </div>
-            <h2 id="view-record-title">
-              {section === "users"
-                ? "User Details"
-                : `${SECTION_TITLES[section]} Details`}
-            </h2>
-            <p>View the selected Firestore record.</p>
+        {/* Header */}
+        <div className="th-modal-header th-record-header">
+          <div className="th-record-heading">
+            <h2 id="view-record-title">{title}</h2>
+
+            {!isUser && (
+              <span
+                className={`th-record-status ${status}`}
+              >
+                <i />
+                {statusLabel}
+              </span>
+            )}
           </div>
 
           <button
@@ -72,14 +111,15 @@ export default function ViewRecordModal({
           </button>
         </div>
 
-        <div className="th-modal-body">
+        {/* Record details */}
+        <div className="th-modal-body th-record-body">
           {section === "badges" && (
-            <div className="th-badge-preview">
+            <div className="th-record-image-panel">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={imageUrl}
                 alt={displayValue(record.badgeName)}
-                className="th-badge-preview-image"
+                className="th-record-image"
                 onError={(event) => {
                   event.currentTarget.style.display = "none";
                 }}
@@ -87,70 +127,67 @@ export default function ViewRecordModal({
             </div>
           )}
 
-          <div className="th-detail-item">
-            <span>Document ID</span>
-            <strong>{id}</strong>
-          </div>
-
-          {fields.map(({ key, label }) => (
-            <div className="th-detail-item" key={key}>
-              <span>{label}</span>
-
-              <strong>
-                {section === "quizQuestions"
+          <dl className="th-record-details-grid">
+            {fields.map(({ key, label, fullWidth }) => {
+              const value =
+                section === "quizQuestions"
                   ? getCellValue(record, key)
-                  : displayValue(record[key])}
-              </strong>
-            </div>
-          ))}
+                  : displayValue(record[key]);
 
-          {section !== "users" && (
-            <div className="th-detail-item">
-              <span>Status</span>
+              const isCorrectAnswer =
+                section === "quizQuestions" &&
+                key === "correctAnswerIndex";
 
-              <strong>
-                {getStatus(record) === "active"
-                  ? "Active"
-                  : getStatus(record) === "inactive"
-                    ? "Inactive"
-                    : "Not specified"}
-              </strong>
-            </div>
-          )}
+              return (
+                <div
+                  key={key}
+                  className={[
+                    "th-record-detail",
+                    fullWidth ? "th-record-full-width" : "",
+                    isCorrectAnswer ? "th-record-correct" : "",
+                  ].join(" ")}
+                >
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              );
+            })}
+          </dl>
+
+          {/* Internal record reference */}
+          <div className="th-record-reference">
+            <span>Document ID</span>
+            <code>{documentId}</code>
+          </div>
         </div>
 
-        <div className="th-modal-footer">
-          <button
-            type="button"
-            className="th-btn-cancel"
-            onClick={onClose}
-          >
-            Close
-          </button>
+        {/* Footer */}
+        <div className="th-modal-footer th-record-footer">
+          <div className="th-record-footer-actions">
+            {!isUser && (
+              <>
+                <button
+                  type="button"
+                  className="th-btn-create"
+                  onClick={onEdit}
+                >
+                  <Pencil size={16} />
+                  Edit Record
+                </button>
 
-          {section !== "users" && (
-            <>
-              <button
-                type="button"
-                className="th-btn-create"
-                onClick={onEdit}
-              >
-                <Pencil size={17} />
-                Edit
-              </button>
-
-              <button
-                type="button"
-                className="th-btn-delete"
-                onClick={onDelete}
-              >
-                <Trash2 size={17} />
-                Delete
-              </button>
-            </>
-          )}
+                <button
+                  type="button"
+                  className="th-record-delete"
+                  onClick={onDelete}
+                >
+                  <Trash2 size={16} />
+                  Delete
+                </button>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

@@ -1585,3 +1585,174 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================================================
+   QUIZ PERFORMANCE
+================================================== */
+
+.da-quiz-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Quiz statistics */
+
+.da-quiz-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.da-quiz-summary > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+
+  min-width: 0;
+  min-height: 95px;
+  padding: 16px;
+
+  border: 1px solid #e5ebe1;
+  border-radius: 9px;
+  background: #f4f7f1;
+}
+
+.da-quiz-summary span {
+  margin-bottom: 10px;
+  color: #758b77;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.da-quiz-summary strong {
+  color: #255b46;
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.da-quiz-summary small {
+  margin-top: 7px;
+  color: #829584;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* ==================================================
+   QUESTIONS NEEDING ATTENTION
+================================================== */
+
+.da-quiz-question-analysis {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.da-quiz-question-analysis h3 {
+  margin: 0 0 20px;
+  color: var(--da-text);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.da-quiz-question-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 20px;
+}
+
+.da-quiz-question {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1;
+  gap: 10px;
+}
+
+.da-quiz-question:not(:last-child) {
+  padding-bottom: 18px;
+  border-bottom: 1px solid #e9eee6;
+}
+
+/* Question label and percentage */
+
+.da-quiz-question-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.da-quiz-question-heading span {
+  min-width: 0;
+  color: #315747;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.da-quiz-question-heading strong {
+  flex-shrink: 0;
+  color: #b58a54;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+/* Incorrect answer bar */
+
+.da-quiz-question .da-bar-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #edf1ea;
+}
+
+.da-quiz-question .da-bar-fill.orange {
+  background: #d4ac75;
+}
+
+/* Supporting information */
+
+.da-quiz-question small {
+  color: #849587;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.da-quiz-note {
+  flex-shrink: 0;
+  margin-top: 22px;
+  color: #849587;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+/* ==================================================
+   RESPONSIVE QUIZ PERFORMANCE
+================================================== */
+
+@media (max-width: 720px) {
+  .da-quiz-summary {
+    gap: 10px;
+  }
+
+  .da-quiz-summary > div {
+    min-height: 85px;
+    padding: 12px;
+  }
+
+  .da-quiz-summary strong {
+    font-size: 23px;
+  }
+
+  .da-quiz-question-list {
+    gap: 18px;
+  }
+
+  .da-quiz-question-heading {
+    gap: 10px;
+  }
+}

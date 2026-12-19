@@ -1,13 +1,27 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { X, Save, LoaderCircle } from "lucide-react";
+import { X, Save, LoaderCircle, ImagePlus } from "lucide-react";
 
 import type { EditableSection } from "@/config/collections";
-import { FIELD_CONFIGS, SECTION_TITLES,} from "@/config/managementConfig";
+
+import {
+  FIELD_CONFIGS,
+  SECTION_TITLES,
+} from "@/config/managementConfig";
+
 import { managementApi } from "@/services/managementApi";
-import { prepareData, recordToValues } from "@/utils/recordUtils";
-import { readFileAsBase64, validateBadgeImage } from "@/utils/badgeImageUtils";
+
+import {
+  prepareData,
+  recordToValues,
+} from "@/utils/recordUtils";
+
+import {
+  readFileAsBase64,
+  validateBadgeImage,
+} from "@/utils/badgeImageUtils";
+
 import RecordFormFields from "./recordFormFields";
 
 type Props = {
@@ -34,11 +48,17 @@ export default function EditRecordModal({
   const [error, setError] = useState("");
 
   function updateValue(key: string, value: string) {
-    setValues((prev) => ({ ...prev, [key]: value }));
+    setValues((previous) => ({
+      ...previous,
+      [key]: value,
+    }));
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(
+    event: FormEvent<HTMLFormElement>
+  ) {
     event.preventDefault();
+
     if (saving) return;
 
     setSaving(true);
@@ -47,11 +67,11 @@ export default function EditRecordModal({
     try {
       const data = prepareData(section, values);
 
-      // Preserve existing behavior: clearing an optional
-      // field saves an empty string to Firestore.
+      // Allow optional text fields to be cleared.
       for (const field of FIELD_CONFIGS[section]) {
         if (
           !field.required &&
+          (field.type === "text" || field.type === "textarea") &&
           (values[field.key] ?? "").trim() === ""
         ) {
           data[field.key] = "";
@@ -63,6 +83,7 @@ export default function EditRecordModal({
 
       if (section === "badges" && badgeImage) {
         validateBadgeImage(badgeImage);
+
         imageBase64 = await readFileAsBase64(badgeImage);
         imageContentType = badgeImage.type;
       }
@@ -79,7 +100,9 @@ export default function EditRecordModal({
       onSaved();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Something went wrong."
+        err instanceof Error
+          ? err.message
+          : "Something went wrong."
       );
     } finally {
       setSaving(false);
@@ -88,21 +111,18 @@ export default function EditRecordModal({
 
   return (
     <div className="th-modal-overlay">
-      <div
-        className="th-modal"
+      <section
+        className="th-modal th-record-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-record-title"
       >
-        <div className="th-modal-header">
-          <div>
-            <div className="th-modal-kicker">
-              TRASH HUNT MANAGEMENT
-            </div>
+        {/* Header */}
+        <div className="th-modal-header th-record-header">
+          <div className="th-record-heading">
             <h2 id="edit-record-title">
               Edit {SECTION_TITLES[section]}
             </h2>
-            <p>Update the information below.</p>
           </div>
 
           <button
@@ -116,49 +136,71 @@ export default function EditRecordModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
-          <div className="th-modal-body">
-            <RecordFormFields
-              section={section}
-              values={values}
-              onChange={updateValue}
-              prefix="edit"
-            />
+        <form
+          className="th-record-form"
+          onSubmit={handleSubmit}
+        >
+          <div className="th-modal-body th-record-body">
+            <div className="th-record-form-grid">
+              {/* Record fields */}
+              <RecordFormFields
+                section={section}
+                values={values}
+                onChange={updateValue}
+                prefix="edit"
+              />
 
-            {section === "badges" && (
+              {/* Badge image */}
+              {section === "badges" && (
+                <div className="th-form-group th-record-full-width">
+                  <label htmlFor="edit-badge-image">
+                    Badge Image
+                  </label>
+
+                  <div className="th-record-upload">
+                    <ImagePlus size={24} />
+
+                    <div className="th-record-upload-content">
+                      <input
+                        id="edit-badge-image"
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        onChange={(event) =>
+                          setBadgeImage(
+                            event.target.files?.[0] ?? null
+                          )
+                        }
+                      />
+
+                      <small>
+                        PNG or JPG. Maximum 700 KB.
+                        Leave empty to keep the existing image.
+                      </small>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Status */}
               <div className="th-form-group">
-                <label htmlFor="edit-badge-image">
-                  Replace Badge Image
+                <label htmlFor="edit-status">
+                  Status
                 </label>
-                <input
-                  id="edit-badge-image"
-                  type="file"
-                  accept="image/png,image/jpeg"
-                  onChange={(e) =>
-                    setBadgeImage(e.target.files?.[0] ?? null)
-                  }
-                />
-                <small>
-                  Optional. Leave empty to keep the existing image.
-                  Maximum 700 KB.
-                </small>
-              </div>
-            )}
 
-            <div className="th-form-group">
-              <label htmlFor="edit-status">Status</label>
-              <select
-                id="edit-status"
-                value={values.status ?? "active"}
-                onChange={(e) =>
-                  updateValue("status", e.target.value)
-                }
-              >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-              </select>
+                <select
+                  id="edit-status"
+                  value={values.status ?? "active"}
+                  onChange={(event) =>
+                    updateValue("status", event.target.value)
+                  }
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
             </div>
 
+            {/* Error message */}
             {error && (
               <div className="th-form-error" role="alert">
                 {error}
@@ -166,30 +208,38 @@ export default function EditRecordModal({
             )}
           </div>
 
-          <div className="th-modal-footer">
-            <button
-              type="button"
-              className="th-btn-cancel"
-              onClick={onClose}
-              disabled={saving}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="th-btn-create"
-              disabled={saving}
-            >
-              {saving ? (
-                <LoaderCircle size={17} className="th-spin" />
-              ) : (
-                <Save size={17} />
-              )}
-              {saving ? "Saving..." : "Save Changes"}
-            </button>
+          {/* Footer */}
+          <div className="th-modal-footer th-record-footer">
+            <div className="th-record-footer-actions">
+              <button
+                type="button"
+                className="th-btn-cancel"
+                onClick={onClose}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                className="th-btn-create"
+                disabled={saving}
+              >
+                {saving ? (
+                  <LoaderCircle
+                    size={17}
+                    className="th-spin"
+                  />
+                ) : (
+                  <Save size={17} />
+                )}
+
+                {saving ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
           </div>
         </form>
-      </div>
+      </section>
     </div>
   );
 }

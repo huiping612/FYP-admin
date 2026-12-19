@@ -2,26 +2,18 @@ import "server-only";
 
 import { adminDb } from "@/lib/firebaseAdmin";
 import { getCurrentAdmin } from "@/lib/requireAdmin";
-
-// =====================================================
-// TYPES
-// =====================================================
+import { getQuizStatistics } from "./quizAnalytics";
 
 type RecordData = Record<string, unknown>;
 
 export type DashboardPeriod = "all" | "7" | "30";
 
 type GameSession = {
-  id: string;
   userId: string;
   gameTypeId: string;
-  difficultyId: string;
   startTime: Date | null;
-  endTime: Date | null;
   correctCount: number | null;
-  incorrectCount: number | null;
   totalCount: number | null;
-  accuracy: number | null;
   totalScore: number | null;
   xpEarned: number | null;
   duration: number | null;
@@ -34,10 +26,6 @@ type NamedCount = {
 
 const DAY_MS = 86400000;
 const TIME_ZONE = "Asia/Kuala_Lumpur";
-
-// Suitable for the current FYP dataset.
-// If exceeded, a warning is displayed instead of
-// silently presenting a sample as complete statistics.
 const MAX_DOCUMENTS = 5000;
 
 // =====================================================
@@ -53,7 +41,9 @@ function numberValue(value: unknown): number | null {
 }
 
 function stringValue(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
+  return typeof value === "string"
+    ? value.trim()
+    : "";
 }
 
 function toDate(value: unknown): Date | null {
@@ -77,12 +67,16 @@ function toDate(value: unknown): Date | null {
     : null;
 }
 
-function average(values: (number | null)[]): number | null {
+function average(
+  values: (number | null)[]
+): number | null {
   const valid = values.filter(
     (value): value is number => value !== null
   );
 
-  if (!valid.length) return null;
+  if (!valid.length) {
+    return null;
+  }
 
   return (
     valid.reduce((sum, value) => sum + value, 0) /
@@ -103,34 +97,12 @@ function dateKey(date: Date): string {
   }).formatToParts(date);
 
   function part(type: string) {
-    return parts.find((item) => item.type === type)?.value;
+    return parts.find(
+      (item) => item.type === type
+    )?.value;
   }
 
   return `${part("year")}-${part("month")}-${part("day")}`;
-}
-
-function validAccuracy(value: unknown): number | null {
-  const number = numberValue(value);
-
-  return number !== null && number <= 100
-    ? number
-    : null;
-}
-
-function getSessionAccuracy(record: RecordData): number | null {
-  const correct = numberValue(record.correctCount);
-  const total = numberValue(record.totalCount);
-
-  if (
-    correct !== null &&
-    total !== null &&
-    total > 0 &&
-    correct <= total
-  ) {
-    return (correct / total) * 100;
-  }
-
-  return validAccuracy(record.accuracy);
 }
 
 function overallAccuracy(
@@ -182,7 +154,9 @@ function getDisplayName(
   for (const key of keys) {
     const value = stringValue(record[key]);
 
-    if (value) return value;
+    if (value) {
+      return value;
+    }
   }
 
   return fallback;
@@ -195,7 +169,11 @@ function createNameMap(
   return new Map(
     records.map((record) => [
       record.id,
-      getDisplayName(record.data, keys, record.id),
+      getDisplayName(
+        record.data,
+        keys,
+        record.id
+      ),
     ])
   );
 }
@@ -209,12 +187,16 @@ function countBy(
   for (const id of ids) {
     const key = id || "unknown";
 
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    counts.set(
+      key,
+      (counts.get(key) ?? 0) + 1
+    );
   }
 
   return Array.from(counts.entries())
     .map(([id, count]) => ({
-      name: nameMap.get(id) ??
+      name:
+        nameMap.get(id) ??
         (id === "unknown" ? "Unknown" : id),
       count,
     }))
@@ -222,14 +204,12 @@ function countBy(
 }
 
 // =====================================================
-// MAIN DASHBOARD SERVICE
+// DASHBOARD STATISTICS
 // =====================================================
 
 export async function getDashboardStatistics(
   period: DashboardPeriod = "all"
 ) {
-  // Firebase Admin SDK bypasses Firestore security rules.
-  // Always verify administrator access before reading.
   const admin = await getCurrentAdmin();
 
   if (!admin) {
@@ -248,9 +228,9 @@ export async function getDashboardStatistics(
     userBadges,
     userStreaks,
     gameTypes,
-    difficulties,
     levels,
     wasteCategories,
+    quizRecords,
   ] = await Promise.all([
     loadCollection("users"),
     loadCollection("gameSessions"),
@@ -259,13 +239,13 @@ export async function getDashboardStatistics(
     loadCollection("userBadges"),
     loadCollection("userStreaks"),
     loadCollection("gameTypes"),
-    loadCollection("difficultyLevels"),
     loadCollection("levels"),
     loadCollection("wasteCategories"),
+    loadCollection("quizSessions"),
   ]);
 
   // ---------------------------------------------------
-  // 2. CREATE FIRESTORE LOOKUP MAPS
+  // 2. LOOKUP MAPS
   // ---------------------------------------------------
 
   const gameNames = createNameMap(gameTypes, [
@@ -276,22 +256,15 @@ export async function getDashboardStatistics(
     "name",
   ]);
 
-  const difficultyNames = createNameMap(difficulties, [
-    "difficultyName",
-    "difficultyLevel",
-    "difficulty",
-    "name",
-  ]);
-
   const levelNames = createNameMap(levels, [
     "levelName",
     "name",
   ]);
 
-  const categoryNames = createNameMap(wasteCategories, [
-    "categoryName",
-    "name",
-  ]);
+  const categoryNames = createNameMap(
+    wasteCategories,
+    ["categoryName", "name"]
+  );
 
   // ---------------------------------------------------
   // 3. DATE FILTER
@@ -312,11 +285,17 @@ export async function getDashboardStatistics(
         );
 
   function inPeriod(date: Date | null): boolean {
-    if (!date) return period === "all";
+    if (!date) {
+      return period === "all";
+    }
 
-    if (date.getTime() > now.getTime()) return false;
+    if (date.getTime() > now.getTime()) {
+      return false;
+    }
 
-    if (!startDate) return true;
+    if (!startDate) {
+      return true;
+    }
 
     return date.getTime() >= startDate.getTime();
   }
@@ -326,36 +305,30 @@ export async function getDashboardStatistics(
   // ---------------------------------------------------
 
   const allGames: GameSession[] = gameRecords.map(
-    ({ id, data }) => {
+    ({ data }) => {
       const start = toDate(
-        data.startTime ?? data.timestamp ?? data.createdAt
+        data.startTime ??
+          data.timestamp ??
+          data.createdAt
       );
 
       const end = toDate(data.endTime);
 
       const duration =
-        start && end && end.getTime() >= start.getTime()
+        start &&
+        end &&
+        end.getTime() >= start.getTime()
           ? (end.getTime() - start.getTime()) / 1000
           : null;
 
       return {
-        id,
         userId: stringValue(data.userId),
         gameTypeId: stringValue(data.gameTypeId),
-        difficultyId: stringValue(data.difficultyId),
-
         startTime: start,
-        endTime: end,
-
         correctCount: numberValue(data.correctCount),
-        incorrectCount: numberValue(data.incorrectCount),
         totalCount: numberValue(data.totalCount),
-
-        accuracy: getSessionAccuracy(data),
-
         totalScore: numberValue(data.totalScore),
         xpEarned: numberValue(data.xpEarned),
-
         duration,
       };
     }
@@ -366,7 +339,9 @@ export async function getDashboardStatistics(
   );
 
   const scans = scannerRecords.filter(({ data }) =>
-    inPeriod(toDate(data.scanDate ?? data.timestamp))
+    inPeriod(
+      toDate(data.scanDate ?? data.timestamp)
+    )
   );
 
   const activities = dailyActivities.filter(({ data }) =>
@@ -374,11 +349,30 @@ export async function getDashboardStatistics(
   );
 
   // ---------------------------------------------------
-  // 5. OVERVIEW STATISTICS
+  // 5. QUIZ PERFORMANCE
+  // ---------------------------------------------------
+
+  const quizzes = quizRecords
+    .filter(({ data }) => {
+      const completedAt = toDate(data.endTime);
+
+      return (
+        completedAt !== null &&
+        inPeriod(completedAt)
+      );
+    })
+    .map(({ data }) => data);
+
+  const quizPerformance = getQuizStatistics(quizzes);
+
+  // ---------------------------------------------------
+  // 6. OVERVIEW STATISTICS
   // ---------------------------------------------------
 
   const activePlayerIds = new Set(
-    games.map((game) => game.userId).filter(Boolean)
+    games
+      .map((game) => game.userId)
+      .filter(Boolean)
   );
 
   const earnedBadges = userBadges.filter(({ data }) =>
@@ -387,9 +381,14 @@ export async function getDashboardStatistics(
 
   const uniqueBadges = new Set(
     earnedBadges
-      .filter(({ data }) => data.userId && data.badgeId)
+      .filter(
+        ({ data }) => data.userId && data.badgeId
+      )
       .map(({ data }) =>
-        JSON.stringify([data.userId, data.badgeId])
+        JSON.stringify([
+          data.userId,
+          data.badgeId,
+        ])
       )
   );
 
@@ -397,6 +396,7 @@ export async function getDashboardStatistics(
     totalUsers: users.length,
     totalSessions: games.length,
     totalScans: scans.length,
+    totalQuizzes: quizPerformance.totalSessions,
 
     averageAccuracy: overallAccuracy(games),
 
@@ -418,7 +418,7 @@ export async function getDashboardStatistics(
   };
 
   // ---------------------------------------------------
-  // 6. GAME POPULARITY
+  // 7. GAME POPULARITY
   // ---------------------------------------------------
 
   const gamePopularity = countBy(
@@ -427,7 +427,7 @@ export async function getDashboardStatistics(
   );
 
   // ---------------------------------------------------
-  // 7. GAME PERFORMANCE
+  // 8. GAME PERFORMANCE
   // ---------------------------------------------------
 
   const gameIds = new Set(
@@ -472,7 +472,7 @@ export async function getDashboardStatistics(
   );
 
   // ---------------------------------------------------
-  // 8. DAILY ENGAGEMENT
+  // 9. DAILY ENGAGEMENT
   // ---------------------------------------------------
 
   const dailyMap = new Map<
@@ -487,7 +487,9 @@ export async function getDashboardStatistics(
     const date = toDate(data.activityDate);
     const plays = numberValue(data.playedTimes);
 
-    if (!date || plays === null) continue;
+    if (!date || plays === null) {
+      continue;
+    }
 
     const key = dateKey(date);
 
@@ -500,15 +502,16 @@ export async function getDashboardStatistics(
 
     const userId = stringValue(data.userId);
 
-    if (userId) entry.players.add(userId);
+    if (userId) {
+      entry.players.add(userId);
+    }
 
     dailyMap.set(key, entry);
   }
 
-  // Display up to 14 calendar days ending on the latest
-  // recorded activity for All Time, or today for a
-  // specific period.
-  const activityKeys = Array.from(dailyMap.keys()).sort();
+  const activityKeys = Array.from(
+    dailyMap.keys()
+  ).sort();
 
   const latestKey =
     period === "all"
@@ -522,182 +525,58 @@ export async function getDashboardStatistics(
     : null;
 
   const dailyEngagement = activityEnd
-    ? Array.from({ length: chartDays }, (_, index) => {
-        const date = new Date(
-          activityEnd.getTime() -
-            (chartDays - 1 - index) * DAY_MS
-        );
+    ? Array.from(
+        { length: chartDays },
+        (_, index) => {
+          const date = new Date(
+            activityEnd.getTime() -
+              (chartDays - 1 - index) * DAY_MS
+          );
 
-        const key = dateKey(date);
-        const activity = dailyMap.get(key);
+          const key = dateKey(date);
+          const activity = dailyMap.get(key);
 
-        return {
-          date: key,
+          return {
+            date: key,
 
-          label: date.toLocaleDateString("en-GB", {
-            day: "numeric",
-            month: "short",
-            timeZone: TIME_ZONE,
-          }),
+            label: date.toLocaleDateString("en-GB", {
+              day: "numeric",
+              month: "short",
+              timeZone: TIME_ZONE,
+            }),
 
-          plays: activity?.plays ?? 0,
-          players: activity?.players.size ?? 0,
-        };
-      })
+            plays: activity?.plays ?? 0,
+            players: activity?.players.size ?? 0,
+          };
+        }
+      )
     : [];
 
   // ---------------------------------------------------
-  // 9. DIFFICULTY PERFORMANCE
+  // 10. PLAYER LEVEL DISTRIBUTION
   // ---------------------------------------------------
 
-  const difficultyMap = new Map<
-    string,
-    GameSession[]
-  >();
-
-  for (const game of games) {
-    const key = JSON.stringify([
-      game.gameTypeId,
-      game.difficultyId,
-    ]);
-
-    const existing = difficultyMap.get(key) ?? [];
-
-    existing.push(game);
-    difficultyMap.set(key, existing);
-  }
-
-  const difficultyPerformance = Array.from(
-    difficultyMap.values()
-  ).map((records) => {
-    const first = records[0];
-
-    return {
-      id: JSON.stringify([
-        first.gameTypeId,
-        first.difficultyId,
-      ]),
-
-      game:
-        gameNames.get(first.gameTypeId) ||
-        first.gameTypeId ||
-        "Unknown game",
-
-      difficulty:
-        difficultyNames.get(first.difficultyId) ||
-        first.difficultyId ||
-        "Unknown difficulty",
-
-      sessions: records.length,
-      accuracy: overallAccuracy(records),
-    };
-  });
-
-  // ---------------------------------------------------
-  // 10. LEARNING IMPROVEMENT
-  // ---------------------------------------------------
-
-  // Compare attempts by the same player, game
-  // and difficulty.
-  const attemptGroups = new Map<string, GameSession[]>();
-
-  for (const game of games) {
-    if (
-      !game.userId ||
-      !game.gameTypeId ||
-      !game.difficultyId ||
-      !game.startTime ||
-      game.accuracy === null
-    ) {
-      continue;
-    }
-
-    const key = JSON.stringify([
-      game.userId,
-      game.gameTypeId,
-      game.difficultyId,
-    ]);
-
-    const group = attemptGroups.get(key) ?? [];
-
-    group.push(game);
-    attemptGroups.set(key, group);
-  }
-
-  const learningGroups = Array.from(
-    attemptGroups.values()
-  )
-    .filter((group) => group.length >= 2)
-    .map((group) =>
-      group.sort(
-        (a, b) =>
-          a.startTime!.getTime() -
-          b.startTime!.getTime() ||
-          a.id.localeCompare(b.id)
-      )
-    );
-
-  const learningPerformance = gamePerformance.map(
-    (game) => {
-      const comparable = learningGroups.filter(
-        (group) => group[0].gameTypeId === game.id
-      );
-
-      const first = average(
-        comparable.map((group) => group[0].accuracy)
-      );
-
-      const latest = average(
-        comparable.map(
-          (group) => group[group.length - 1].accuracy
-        )
-      );
-
-      return {
-        id: game.id,
-        name: game.name,
-
-        comparisons: comparable.length,
-
-        players: uniqueCount(
-          comparable.map((group) => group[0].userId)
-        ),
-
-        firstAccuracy: first,
-        latestAccuracy: latest,
-
-        improvement:
-          first !== null && latest !== null
-            ? latest - first
-            : null,
-      };
-    }
-  );
-
-  // ---------------------------------------------------
-  // 11. LEVEL DISTRIBUTION
-  // ---------------------------------------------------
-
-  const levelDistribution = levels.map(({ id, data }) => {
-    return {
+  const levelDistribution = levels
+    .map(({ id, data }) => ({
       id,
-
       name: levelNames.get(id) || id,
-
       level: numberValue(data.level),
 
       count: users.filter(
         (user) => user.data.currentLevel === id
       ).length,
-    };
-  }).sort(
-    (a, b) =>
-      (a.level ?? Infinity) - (b.level ?? Infinity)
-  );
+    }))
+    .sort(
+      (a, b) =>
+        (a.level ?? Infinity) -
+        (b.level ?? Infinity)
+    );
 
   const unknownLevelCount = users.filter(
     ({ data }) =>
-      !levelNames.has(stringValue(data.currentLevel))
+      !levelNames.has(
+        stringValue(data.currentLevel)
+      )
   ).length;
 
   if (unknownLevelCount > 0) {
@@ -710,21 +589,28 @@ export async function getDashboardStatistics(
   }
 
   // ---------------------------------------------------
-  // 12. ACHIEVEMENTS AND STREAKS
+  // 11. PLAYER ACHIEVEMENTS
   // ---------------------------------------------------
 
   const longestStreaks = userStreaks
-    .map(({ data }) => numberValue(data.longestStreak))
+    .map(({ data }) =>
+      numberValue(data.longestStreak)
+    )
     .filter(
-      (value): value is number => value !== null
+      (value): value is number =>
+        value !== null
     );
 
   const achievements = {
     averageXp: average(
-      users.map(({ data }) => numberValue(data.totalXP))
+      users.map(({ data }) =>
+        numberValue(data.totalXP)
+      )
     ),
 
-    averageLongestStreak: average(longestStreaks),
+    averageLongestStreak: average(
+      longestStreaks
+    ),
 
     highestStreak: longestStreaks.length
       ? Math.max(...longestStreaks)
@@ -733,12 +619,14 @@ export async function getDashboardStatistics(
     playersWithBadges: uniqueCount(
       earnedBadges
         .filter(({ data }) => data.badgeId)
-        .map(({ data }) => stringValue(data.userId))
+        .map(({ data }) =>
+          stringValue(data.userId)
+        )
     ),
   };
 
   // ---------------------------------------------------
-  // 13. SCANNER CATEGORY STATISTICS
+  // 12. SCANNER CATEGORIES
   // ---------------------------------------------------
 
   const scannerCategories = countBy(
@@ -749,11 +637,13 @@ export async function getDashboardStatistics(
   );
 
   // ---------------------------------------------------
-  // 14. SCANNER CONFIDENCE
+  // 13. SCANNER CONFIDENCE
   // ---------------------------------------------------
 
   const confidenceValues = scans
-    .map(({ data }) => numberValue(data.confidence))
+    .map(({ data }) =>
+      numberValue(data.confidence)
+    )
     .filter(
       (value): value is number =>
         value !== null && value <= 1
@@ -768,20 +658,23 @@ export async function getDashboardStatistics(
 
   const scannerConfidence = {
     averageConfidence: average(
-      confidenceValues.map((value) => value * 100)
+      confidenceValues.map(
+        (value) => value * 100
+      )
     ),
 
     highConfidence,
     lowConfidence,
 
-    recordedConfidence: confidenceValues.length,
+    recordedConfidence:
+      confidenceValues.length,
 
     missingConfidence:
       scans.length - confidenceValues.length,
   };
 
   // ---------------------------------------------------
-  // 15. RETURN DASHBOARD DATA
+  // 14. RETURN STATISTICS
   // ---------------------------------------------------
 
   return {
@@ -790,8 +683,7 @@ export async function getDashboardStatistics(
     gamePopularity,
     gamePerformance,
     dailyEngagement,
-    difficultyPerformance,
-    learningPerformance,
+    quizPerformance,
     levelDistribution,
     achievements,
     scannerCategories,

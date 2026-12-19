@@ -2,7 +2,7 @@ import {
   Users,
   Gamepad2,
   ScanLine,
-  Target,
+  ClipboardList,
   Clock3,
   Award,
 } from "lucide-react";
@@ -24,14 +24,10 @@ function formatNumber(value: number | null): string {
       });
 }
 
-function formatPercent(value: number | null): string {
-  return value === null
-    ? "—"
-    : `${value.toFixed(1)}%`;
-}
-
 function formatDuration(seconds: number | null): string {
-  if (seconds === null) return "—";
+  if (seconds === null) {
+    return "—";
+  }
 
   const total = Math.round(seconds);
   const minutes = Math.floor(total / 60);
@@ -69,16 +65,16 @@ export default function DashboardStats({
       tone: "orange",
     },
     {
-      label: "Overall Game Accuracy",
-      value: formatPercent(overview.averageAccuracy),
-      note: "Correct answers / valid attempts",
-      icon: Target,
+      label: "Quiz Attempts",
+      value: formatNumber(overview.totalQuizzes),
+      note: periodLabel,
+      icon: ClipboardList,
       tone: "green",
     },
     {
       label: "Average Play Time",
       value: formatDuration(overview.averageDuration),
-      note: "Per timed session",
+      note: "Per timed game session",
       icon: Clock3,
       tone: "blue",
     },
