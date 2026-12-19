@@ -3,15 +3,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search,
   ShieldCheck,
-  X,
   Plus,
-  Pencil,
   Trash2,
 } from "lucide-react";
 import type { AdminRole } from "@/lib/requireAdmin";
+import AddAdministratorModal from "./addAdministratorModal";
+import ViewAdministratorModal from "./viewAdministratorModal";
 import EditAdministratorModal from "./editAdministratorModal";
 import DeleteAdministratorModal from "./deleteAdministratorModal";
-import AddAdministratorModal from "./addAdministratorModal";
 
 type Administrator = {
   uid: string;
@@ -250,112 +249,20 @@ export default function AdministratorManagementClient({
 
       {/* Administrator Details Modal */}
       {selectedAdmin && (
-        <div className="th-modal-overlay">
-          <div
-            className="th-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="administrator-details-title"
-          >
-            <div className="th-modal-header">
-              <div>
-                <div className="th-modal-kicker">
-                  TRASH HUNT ADMINISTRATION
-                </div>
-                <h2 id="administrator-details-title">
-                  Administrator Details
-                </h2>
-                <p>View administrator account information.</p>
-              </div>
-
-              <button
-                type="button"
-                className="th-modal-close"
-                onClick={() => setSelectedAdmin(null)}
-                aria-label="Close"
-              >
-                <X size={19} />
-              </button>
-            </div>
-
-            <div className="th-modal-body">
-              <div className="th-detail-item">
-                <span>Administrator UID</span>
-                <strong>{selectedAdmin.uid}</strong>
-              </div>
-
-              <div className="th-detail-item">
-                <span>Name</span>
-                <strong>{selectedAdmin.adminName}</strong>
-              </div>
-
-              <div className="th-detail-item">
-                <span>Email</span>
-                <strong>{selectedAdmin.email}</strong>
-              </div>
-
-              <div className="th-detail-item">
-                <span>Role</span>
-                <strong>
-                  {selectedAdmin.role === "super_admin"
-                    ? "Super Admin"
-                    : "Admin"}
-                </strong>
-              </div>
-
-              <div className="th-detail-item">
-                <span>Status</span>
-                <strong>
-                  {selectedAdmin.isActive
-                    ? "Active"
-                    : "Inactive"}
-                </strong>
-              </div>
-            </div>
-
-            <div className="th-modal-footer">
-              <button
-                type="button"
-                className="th-btn-cancel"
-                onClick={() => setSelectedAdmin(null)}
-              >
-                Close
-              </button>
-
-              {canManage && (
-                <>
-                  {/* Edit administrator */}
-                  <button
-                    type="button"
-                    className="th-btn-create"
-                    onClick={() => {
-                      setEditTarget(selectedAdmin);
-                      setSelectedAdmin(null);
-                    }}
-                  >
-                    <Pencil size={17} />
-                    Edit
-                  </button>
-
-                  {/* Delete administrator */}
-                  {selectedAdmin.uid !== currentUid && (
-                    <button
-                      type="button"
-                      className="th-btn-delete"
-                      onClick={() => {
-                        setDeleteTarget(selectedAdmin);
-                        setSelectedAdmin(null);
-                      }}
-                    >
-                      <Trash2 size={17} />
-                      Delete
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        </div>
+        <ViewAdministratorModal
+          administrator={selectedAdmin}
+          currentUid={currentUid}
+          canManage={canManage}
+          onClose={() => setSelectedAdmin(null)}
+          onEdit={() => {
+            setEditTarget(selectedAdmin);
+            setSelectedAdmin(null);
+          }}
+          onDelete={() => {
+            setDeleteTarget(selectedAdmin);
+            setSelectedAdmin(null);
+          }}
+        />
       )}
 
       {/* Add Administrator Modal - Super Admin Only */}
